@@ -24,7 +24,7 @@ Faults found in the first draft of 1.1.0. Each has a test in `DataSafetyTests.cs
 | Low | Moving a mod could have no effect; deleting it left its files behind |
 | Low | After cancelling a question, a quick second answer could be ignored (found by repeating the browser test) |
 
-Results: `dotnet test -c Release` 101/101; `node scripts/ui-e2e.mjs` 23 checks in Edge, repeated 16 times without a failure after the last fix.
+Results: `dotnet test -c Release` 101/101; `node scripts/ui-e2e.mjs` 24 checks in Edge, also with the program from the package.
 
 ## 1.0.0
 

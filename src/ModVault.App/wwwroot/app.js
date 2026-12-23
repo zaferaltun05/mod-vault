@@ -1,5 +1,11 @@
 (() => {
   const qs = new URLSearchParams(location.search);
+  const given = new URLSearchParams(location.hash.slice(1)).get('key');
+  if (given) {
+    sessionStorage.setItem('mv_key', given);
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  const key = sessionStorage.getItem('mv_key') || '';
   const LANGS = ['en', 'tr'];
   let state = null;
   let gameId = localStorage.getItem('mv_game');
@@ -33,14 +39,17 @@
     return new Error(text);
   }
 
-  async function api(url, method = 'GET', body) {
+  async function request(url, options = {}) {
     let res;
-    try {
-      res = await fetch(url, body === undefined ? { method } : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    } catch { throw new Error(t('err_offline')); }
-    const data = await res.json();
-    if (!res.ok) throw problem(data, res.status);
-    return data;
+    try { res = await fetch(url, { ...options, headers: { ...options.headers, 'X-ModVault-Key': key } }); }
+    catch { throw new Error(t('err_offline')); }
+    if (!res.ok) throw problem(await res.json(), res.status);
+    return res;
+  }
+
+  async function api(url, method = 'GET', body) {
+    const res = await request(url, body === undefined ? { method } : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return res.json();
   }
 
   // Runs one operation at a time, shows that it is working and reports every failure.
@@ -166,7 +175,6 @@
     const { game, mods, plan, transactions, vanillaBackupCount, deployedCount } = active;
     gameId = game.id;
     $('gameSelect').innerHTML = state.games.map((g) => `<option value="${esc(g.game.id)}" ${g === active ? 'selected' : ''}>${esc(g.game.name)}</option>`).join('');
-    $('btnMvPackExport').href = `/api/games/${game.id}/mvpack`;
     $('btnRollback').disabled = deployedCount === 0;
     $('btnDeploy').disabled = mods.length === 0 && deployedCount === 0;
 
@@ -259,6 +267,7 @@
       const bar = $('modProgress');
       xhr.open('POST', url);
       xhr.setRequestHeader('Content-Type', 'application/zip');
+      xhr.setRequestHeader('X-ModVault-Key', key);
       xhr.upload.onprogress = (e) => { if (e.lengthComputable) bar.value = (e.loaded / e.total) * 100; };
       xhr.upload.onload = () => bar.removeAttribute('value'); // unpacking: no known length
       xhr.onerror = () => fail(new Error(t('err_offline')));
@@ -357,6 +366,14 @@
     if (await confirmAction(t('confirmRemoveGame', game.name), t('btnRemoveGame')))
       run(async () => { await api(`/api/games/${game.id}`, 'DELETE'); lastAudit = null; await refresh(); });
   });
+  $('btnMvPackExport').addEventListener('click', () => run(async () => {
+    const { game } = current();
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(await (await request(`/api/games/${game.id}/mvpack`)).blob());
+    link.download = `${game.name.replace(/[<>:"/\\|?*]/g, '_')}.mvpack`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  }));
   $('btnMvPackImport').addEventListener('click', () => $('mvPackInput').click());
   $('mvPackInput').addEventListener('change', (ev) => run(async () => {
     const file = ev.target.files[0];

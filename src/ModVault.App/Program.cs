@@ -91,6 +91,7 @@ public static class Program
             using var server = new LocalWebServer(db, engine, dir, Path.Combine(AppContext.BaseDirectory, "wwwroot"));
             server.Start();
             using var http = new HttpClient();
+            http.DefaultRequestHeaders.Add("X-ModVault-Key", server.LaunchUrl.Split("#key=")[1]);
             if (!(await http.GetStringAsync(server.LaunchUrl)).Contains("app.js")) throw new InvalidOperationException("The page is missing.");
             await http.GetStringAsync(server.BaseUrl + "/api/state"); // refused without the key
 

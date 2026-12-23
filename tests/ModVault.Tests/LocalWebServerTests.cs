@@ -207,7 +207,7 @@ public sealed class LocalWebServerTests : IDisposable
     private static HttpClient SignedIn(LocalWebServer srv)
     {
         var http = new HttpClient();
-        http.GetAsync(srv.LaunchUrl).GetAwaiter().GetResult().EnsureSuccessStatusCode();
+        http.DefaultRequestHeaders.Add("X-ModVault-Key", srv.LaunchUrl.Split("#key=")[1]);
         return http;
     }
 
@@ -220,7 +220,9 @@ public sealed class LocalWebServerTests : IDisposable
         using var stranger = new HttpClient();
         Assert.Equal(HttpStatusCode.Unauthorized, (await stranger.GetAsync($"{srv.BaseUrl}/api/state")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await stranger.PostAsync($"{srv.BaseUrl}/api/seed-sample", null)).StatusCode);
-        await stranger.GetAsync($"{srv.BaseUrl}/?key=0000");
+        var page = await stranger.GetAsync(srv.BaseUrl + "/");
+        Assert.False(page.Headers.Contains("Set-Cookie"));
+        stranger.DefaultRequestHeaders.Add("X-ModVault-Key", "0000");
         Assert.Equal(HttpStatusCode.Unauthorized, (await stranger.GetAsync($"{srv.BaseUrl}/api/state")).StatusCode);
         Assert.Empty(db.ListGames());
         Assert.DoesNotContain(srv.LaunchUrl.Split('=')[1], await stranger.GetStringAsync(srv.BaseUrl + "/"));

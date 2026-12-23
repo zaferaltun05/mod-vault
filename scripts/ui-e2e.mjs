@@ -182,6 +182,7 @@ async function main() {
     await cdp.send('Runtime.enable');
     await cdp.send('Log.enable');
     await cdp.send('DOM.enable');
+    await cdp.send('Browser.setDownloadBehavior', { behavior: 'deny' });
 
     const text = (sel) => cdp.eval(`document.querySelector(${JSON.stringify(sel)}).innerText`);
     const click = (sel) => cdp.eval(`document.querySelector(${JSON.stringify(sel)}).click()`);
@@ -215,7 +216,7 @@ async function main() {
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${appPort}/?lang=en` });
     await cdp.waitFor(`document.body.innerText.includes('not signed in')`);
     await cdp.send('Page.navigate', { url: launchUrl });
-    await cdp.waitFor(`document.querySelector('.welcome button') && !location.search`);
+    await cdp.waitFor(`document.querySelector('.welcome button') && !location.hash && !document.cookie`);
     await cdp.eval(`localStorage.setItem('mv_lang', 'en'); localStorage.setItem('mv_theme', 'dark'); location.reload()`);
     await cdp.waitFor(`document.readyState === 'complete' && document.querySelector('.welcome button') && document.documentElement.dataset.theme === 'dark'`);
     await cdp.waitFor(`document.querySelector('.welcome')`);
@@ -302,7 +303,26 @@ async function main() {
     await cdp.waitFor(`document.getElementById('studioMain').innerText.includes('All rules are met')`);
     await idle();
 
-    // 9. Check files, Turkish, light theme, every size
+    // 9. An exported profile is a ZIP and can be imported again
+    const profile = await cdp.eval(`(async () => {
+      const make = URL.createObjectURL;
+      const blob = new Promise((done) => { URL.createObjectURL = (b) => { done(b); return make(b); }; });
+      document.getElementById('btnMvPackExport').click();
+      const file = new File([await blob], 'p.mvpack');
+      URL.createObjectURL = make;
+      const list = new DataTransfer();
+      list.items.add(file);
+      while (document.body.classList.contains('busy')) await new Promise((r) => setTimeout(r, 50));
+      const input = document.getElementById('mvPackInput');
+      input.files = list.files;
+      input.dispatchEvent(new Event('change'));
+      return file.size;
+    })()`);
+    assert(profile > 300, 'The profile has content');
+    await cdp.waitFor(`document.getElementById('toast').textContent.includes('Profile applied to 3 mod(s) with 1 file choice(s)')`);
+    await idle();
+
+    // 10. Check files, Turkish, light theme, every size
     await click('#btnAudit');
     await cdp.waitFor(`!document.getElementById('auditBanner').classList.contains('hidden')`);
     assert((await text('#auditBanner')).includes('All files are intact'), 'The check finds no damage');
@@ -315,7 +335,7 @@ async function main() {
     await checkLayout('sample, Turkish, light');
     await shot('modvault-light-tr.png');
 
-    // 10. The only error the browser may log is the refused input of steps 1 to 3
+    // 11. The only error the browser may log is the refused input of steps 1 to 3
     cdp.errors = cdp.errors.filter((e) => !/status of 40[01]/.test(e));
     assert(cdp.errors.length === 0, `Zero console/runtime errors (got: ${cdp.errors.join('; ')})`);
 

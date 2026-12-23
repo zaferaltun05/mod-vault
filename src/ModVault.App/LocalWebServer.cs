@@ -27,10 +27,12 @@ public sealed class LocalWebServer : IDisposable
     public int Port { get; }
     // Without this key, other accounts and programs on the computer could change files through the server.
     private readonly string _key = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
-    private string CookieName => $"modvault_{Port}"; // browsers share cookies between ports
 
-    /// <summary>Opens the page and signs this browser in. Only the person who started ModVault gets this address.</summary>
-    public string LaunchUrl => $"{BaseUrl}/?key={_key}";
+    /// <summary>
+    /// The address for the person who started ModVault. The part after # never leaves the browser; the page sends it as a
+    /// header. A cookie would not do: browsers send cookies to every port of 127.0.0.1, also to servers of other people.
+    /// </summary>
+    public string LaunchUrl => $"{BaseUrl}/#key={_key}";
 
     public string BaseUrl => $"http://127.0.0.1:{Port}";
 
@@ -82,18 +84,9 @@ public sealed class LocalWebServer : IDisposable
             var path = req.Url?.AbsolutePath ?? "/";
             var method = req.HttpMethod.ToUpperInvariant();
 
-            if (path == "/" && method == "GET" && req.QueryString["key"] is { } key)
-            {
-                if (IsKey(key)) res.Headers["Set-Cookie"] = $"{CookieName}={_key}; Path=/; HttpOnly; SameSite=Strict";
-                res.Headers["Location"] = "/"; // keeps the key out of the address bar and the history
-                res.StatusCode = 303;
-                res.Close();
-                return;
-            }
-
             if (path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
             {
-                if (!IsKey(req.Cookies[CookieName]?.Value))
+                if (!IsKey(req.Headers["X-ModVault-Key"]))
                 {
                     await WriteJsonAsync(res, 401, new { error = "Open ModVault with the address shown in its window.", code = "session" });
                     return;

@@ -55,7 +55,7 @@ public sealed class LocalWebServerTests : IDisposable
         var (db, _, srv) = StartServer();
         using var _1 = db;
         using var _2 = srv;
-        using var http = new HttpClient();
+        using var http = SignedIn(srv);
 
         var res = await http.GetAsync($"{srv.BaseUrl}/api/state");
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
@@ -72,7 +72,7 @@ public sealed class LocalWebServerTests : IDisposable
         var (db, _, srv) = StartServer();
         using var _1 = db;
         using var _2 = srv;
-        using var http = new HttpClient();
+        using var http = SignedIn(srv);
 
         using var req = new HttpRequestMessage(HttpMethod.Post, $"{srv.BaseUrl}/api/seed-sample")
         {
@@ -89,7 +89,7 @@ public sealed class LocalWebServerTests : IDisposable
         var (db, _, srv) = StartServer();
         using var _1 = db;
         using var _2 = srv;
-        using var http = new HttpClient();
+        using var http = SignedIn(srv);
 
         using var req = new HttpRequestMessage(HttpMethod.Post, $"{srv.BaseUrl}/api/seed-sample")
         {
@@ -105,7 +105,7 @@ public sealed class LocalWebServerTests : IDisposable
         var (db, _, srv) = StartServer();
         using var _1 = db;
         using var _2 = srv;
-        using var http = new HttpClient();
+        using var http = SignedIn(srv);
 
         var res = await http.PostAsync($"{srv.BaseUrl}/api/games",
             new StringContent("{broken-json", Encoding.UTF8, "application/json"));
@@ -118,7 +118,7 @@ public sealed class LocalWebServerTests : IDisposable
         var (db, _, srv) = StartServer();
         using var _1 = db;
         using var _2 = srv;
-        using var http = new HttpClient();
+        using var http = SignedIn(srv);
 
         var res = await http.GetAsync($"{srv.BaseUrl}/..%5C..%5CModVault.App.dll");
         Assert.Contains(res.StatusCode, new[] { HttpStatusCode.BadRequest, HttpStatusCode.Forbidden, HttpStatusCode.NotFound });
@@ -130,7 +130,7 @@ public sealed class LocalWebServerTests : IDisposable
         var (db, _, srv) = StartServer();
         using var _1 = db;
         using var _2 = srv;
-        using var http = new HttpClient();
+        using var http = SignedIn(srv);
 
         // 1. Seed sample
         var seedRes = await http.PostAsync($"{srv.BaseUrl}/api/seed-sample", new StringContent("{}", Encoding.UTF8, "application/json"));
@@ -185,7 +185,7 @@ public sealed class LocalWebServerTests : IDisposable
         var (db, _, srv) = StartServer();
         using var _1 = db;
         using var _2 = srv;
-        using var http = new HttpClient();
+        using var http = SignedIn(srv);
 
         var res = await http.GetAsync($"{srv.BaseUrl}/api/does-not-exist");
         Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
@@ -197,11 +197,33 @@ public sealed class LocalWebServerTests : IDisposable
         var (db, _, srv) = StartServer();
         using var _1 = db;
         using var _2 = srv;
-        using var http = new HttpClient();
+        using var http = SignedIn(srv);
 
         var calls = Enumerable.Range(0, 12).Select(_ => http.GetAsync($"{srv.BaseUrl}/api/state"));
         var responses = await Task.WhenAll(calls);
         Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+    }
+
+    private static HttpClient SignedIn(LocalWebServer srv)
+    {
+        var http = new HttpClient();
+        http.GetAsync(srv.LaunchUrl).GetAwaiter().GetResult().EnsureSuccessStatusCode();
+        return http;
+    }
+
+    [Fact]
+    public async Task WithoutTheKey_TheApiRefusesEverything()
+    {
+        var (db, _, srv) = StartServer();
+        using var _1 = db;
+        using var _2 = srv;
+        using var stranger = new HttpClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await stranger.GetAsync($"{srv.BaseUrl}/api/state")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await stranger.PostAsync($"{srv.BaseUrl}/api/seed-sample", null)).StatusCode);
+        await stranger.GetAsync($"{srv.BaseUrl}/?key=0000");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await stranger.GetAsync($"{srv.BaseUrl}/api/state")).StatusCode);
+        Assert.Empty(db.ListGames());
+        Assert.DoesNotContain(srv.LaunchUrl.Split('=')[1], await stranger.GetStringAsync(srv.BaseUrl + "/"));
     }
 
     private static ByteArrayContent Zip(params (string Name, string Text)[] files)
@@ -224,7 +246,7 @@ public sealed class LocalWebServerTests : IDisposable
         var (db, _, srv) = StartServer();
         using var _1 = db;
         using var _2 = srv;
-        using var http = new HttpClient();
+        using var http = SignedIn(srv);
         var folder = Path.Combine(_root, "Oyun Şövalye");
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "hud.xml"), "VANILLA");
@@ -254,7 +276,7 @@ public sealed class LocalWebServerTests : IDisposable
         var (db, engine, srv) = StartServer();
         using var _1 = db;
         using var _2 = srv;
-        using var http = new HttpClient();
+        using var http = SignedIn(srv);
         var folder = Directory.CreateDirectory(Path.Combine(_root, "g")).FullName;
         var id = engine.AddGame("G", folder).Id;
         var bad = new ByteArrayContent("not a zip"u8.ToArray());

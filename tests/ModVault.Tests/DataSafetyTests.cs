@@ -342,4 +342,48 @@ public sealed class DataSafetyTests : IDisposable
         var mod = _engine.ImportModZip(_game.Id, "Wrapped", "1.0.0", zip, stripTopFolder: true);
         Assert.Equal(["b.txt", "ui/a.xml"], _db.GetModFiles(mod.Id).Select(f => f.RelativePath).Order());
     }
+
+    private static byte[] Pack(object manifest)
+    {
+        var json = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(manifest);
+        using var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, true))
+        {
+            using (var s = zip.CreateEntry("manifest.json").Open()) s.Write(json);
+            using var w = new StreamWriter(zip.CreateEntry("SHA256SUMS.txt").Open());
+            w.Write(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(json)) + "  manifest.json");
+        }
+        return ms.ToArray();
+    }
+
+    [Fact]
+    public void AProfileWithTheSameChoiceInTwoSpellings_DoesNotBreakTheGame()
+    {
+        Import("Hud", ("hud.xml", "MOD"));
+        ProfilePackService.ImportMvPack(_db, _game.Id, Pack(new
+        {
+            format = "mvpack.v1",
+            mods = Array.Empty<object>(),
+            overrides = new[] { new { relativePath = "hud.xml", winningModName = "Hud" }, new { relativePath = "HUD.XML", winningModName = "Hud" } }
+        }));
+        Assert.Equal("hud.xml", _db.ListFileOverrides(_game.Id).Single().RelativePath);
+        Assert.True(_engine.Deploy(_game.Id).Succeeded);
+    }
+
+    [Fact]
+    public void AProfileWithAnEndlessRule_IsRefusedAndChangesNothing()
+    {
+        Import("Hud", ("hud.xml", "MOD"));
+        var pack = Pack(new { format = "mvpack.v1", mods = new[] { new { name = "Hud", version = "1", enabled = false, loadOrder = 1, requiresMod = "a" + new string(' ', 400_000) + "b!" } } });
+        Assert.ThrowsAny<ArgumentException>(() => ProfilePackService.ImportMvPack(_db, _game.Id, pack));
+        Assert.True(_db.ListMods(_game.Id).Single().Enabled);
+    }
+
+    [Fact]
+    public void ReadingALongRule_TakesNoNoticeableTime()
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 50; i++) DependencyResolver.ParseSpecs("a" + new string(' ', DependencyResolver.MaxRuleLength - 3) + "@!");
+        Assert.True(clock.ElapsedMilliseconds < 2000, $"{clock.ElapsedMilliseconds} ms");
+    }
 }

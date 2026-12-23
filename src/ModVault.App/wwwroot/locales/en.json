@@ -125,5 +125,7 @@
   "err_overrideInvalid": "The chosen mod does not contain {0}.",
   "err_packInvalid": "This is not a valid ModVault profile.",
   "err_diffMissing": "The file does not exist in: {0}",
-  "err_diffTooLarge": "{0} is too large to compare."
+  "err_diffTooLarge": "{0} is too large to compare.",
+  "err_session": "This page is not signed in. Open the address shown in the ModVault window.",
+  "err_ruleTooLong": "A rule is too long."
 }

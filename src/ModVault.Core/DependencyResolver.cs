@@ -91,7 +91,7 @@ public static partial class DependencyResolver
     public static IReadOnlyList<DependencySpec> ParseSpecs(string? raw)
     {
         var list = new List<DependencySpec>();
-        if (string.IsNullOrWhiteSpace(raw)) return list;
+        if (string.IsNullOrWhiteSpace(raw) || raw.Length > MaxRuleLength) return list;
         foreach (var item in Regex.Split(raw, @";|,(?!\s*[<>=^~])"))
         {
             var trimmed = item.Trim();
@@ -266,6 +266,15 @@ public static partial class DependencyResolver
         return ["Cycle"];
     }
 
-    [GeneratedRegex(@"^([^@<>^~=]+?)(?:\s*(?:@\s*)?([<>^~=].*|\d+(?:\.\d+){0,2}))?$")]
+    /// <summary>Rules come from shared profiles too, so their length and the time to read them are limited.</summary>
+    public const int MaxRuleLength = 2000;
+
+    public static string CheckedRule(string? rule)
+    {
+        var text = rule?.Trim() ?? "";
+        return text.Length <= MaxRuleLength ? text : throw VaultError.Argument("ruleTooLong", $"A rule cannot be longer than {MaxRuleLength} characters.");
+    }
+
+    [GeneratedRegex(@"^([^@<>^~=]+?)(?:\s*(?:@\s*)?([<>^~=].*|\d+(?:\.\d+){0,2}))?$", RegexOptions.NonBacktracking)]
     private static partial Regex SpecRegex();
 }

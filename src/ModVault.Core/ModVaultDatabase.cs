@@ -213,9 +213,9 @@ public sealed class ModVaultDatabase : IDisposable
                 Category: string.IsNullOrWhiteSpace(category) ? "General" : category.Trim(),
                 Enabled: true,
                 LoadOrder: nextOrder,
-                RequiresMod: requiresMod?.Trim() ?? "",
-                ConflictsWith: conflictsWith?.Trim() ?? "",
-                LoadAfter: loadAfter?.Trim() ?? "",
+                RequiresMod: DependencyResolver.CheckedRule(requiresMod),
+                ConflictsWith: DependencyResolver.CheckedRule(conflictsWith),
+                LoadAfter: DependencyResolver.CheckedRule(loadAfter),
                 StagingDir: Path.GetFullPath(stagingDir),
                 ArchiveSha256: archiveSha256,
                 FileCount: files.Count,
@@ -373,9 +373,9 @@ public sealed class ModVaultDatabase : IDisposable
         {
             using var cmd = _conn.CreateCommand();
             cmd.CommandText = "UPDATE mods SET requires_mod = $req, conflicts_with = $conf, load_after = $la WHERE id = $id;";
-            cmd.Parameters.AddWithValue("$req", requiresMod.Trim());
-            cmd.Parameters.AddWithValue("$conf", conflictsWith.Trim());
-            cmd.Parameters.AddWithValue("$la", loadAfter.Trim());
+            cmd.Parameters.AddWithValue("$req", DependencyResolver.CheckedRule(requiresMod));
+            cmd.Parameters.AddWithValue("$conf", DependencyResolver.CheckedRule(conflictsWith));
+            cmd.Parameters.AddWithValue("$la", DependencyResolver.CheckedRule(loadAfter));
             cmd.Parameters.AddWithValue("$id", modId);
             return cmd.ExecuteNonQuery() > 0;
         }
@@ -394,7 +394,7 @@ public sealed class ModVaultDatabase : IDisposable
             using var tx = _conn.BeginTransaction();
             foreach (var m in mods)
                 Execute(tx, "UPDATE mods SET enabled = $en, requires_mod = $req, conflicts_with = $conf, load_after = $la WHERE id = $id;",
-                    ("$en", m.Enabled ? 1 : 0), ("$req", m.Requires), ("$conf", m.Conflicts), ("$la", m.After), ("$id", m.ModId));
+                    ("$en", m.Enabled ? 1 : 0), ("$req", DependencyResolver.CheckedRule(m.Requires)), ("$conf", DependencyResolver.CheckedRule(m.Conflicts)), ("$la", DependencyResolver.CheckedRule(m.After)), ("$id", m.ModId));
             for (var i = 0; i < order.Count; i++)
                 Execute(tx, "UPDATE mods SET load_order = $lo WHERE id = $id;", ("$lo", i + 1), ("$id", order[i]));
             Execute(tx, "DELETE FROM file_overrides WHERE game_id = $gid;", ("$gid", gameId));
@@ -440,9 +440,13 @@ public sealed class ModVaultDatabase : IDisposable
         var norm = relativePath.Replace('\\', '/').TrimStart('/');
         lock (_sync)
         {
-            if (GetMod(winningModId)?.GameId != gameId ||
-                !GetModFiles(winningModId).Any(f => string.Equals(f.RelativePath, norm, StringComparison.OrdinalIgnoreCase)))
+            // Stored exactly as the mod spells it, so one file cannot get two choices that differ only in case.
+            var known = GetMod(winningModId)?.GameId == gameId
+                ? GetModFiles(winningModId).FirstOrDefault(f => string.Equals(f.RelativePath, norm, StringComparison.OrdinalIgnoreCase))?.RelativePath
+                : null;
+            if (known is null)
                 throw VaultError.Argument("overrideInvalid", $"The chosen mod does not contain '{norm}'.", norm);
+            Execute(null, "DELETE FROM file_overrides WHERE game_id = $gid AND relative_path = $rp COLLATE NOCASE;", ("$gid", gameId), ("$rp", known));
             using var cmd = _conn.CreateCommand();
             cmd.CommandText = """
                 INSERT INTO file_overrides (game_id, relative_path, winning_mod_id, updated_utc)
@@ -450,7 +454,7 @@ public sealed class ModVaultDatabase : IDisposable
                 ON CONFLICT(game_id, relative_path) DO UPDATE SET winning_mod_id = excluded.winning_mod_id, updated_utc = excluded.updated_utc;
                 """;
             cmd.Parameters.AddWithValue("$gid", gameId);
-            cmd.Parameters.AddWithValue("$rp", norm);
+            cmd.Parameters.AddWithValue("$rp", known);
             cmd.Parameters.AddWithValue("$mid", winningModId);
             cmd.Parameters.AddWithValue("$utc", DateTime.UtcNow.ToString("O"));
             cmd.ExecuteNonQuery();
@@ -463,7 +467,7 @@ public sealed class ModVaultDatabase : IDisposable
         lock (_sync)
         {
             using var cmd = _conn.CreateCommand();
-            cmd.CommandText = "DELETE FROM file_overrides WHERE game_id = $gid AND relative_path = $rp;";
+            cmd.CommandText = "DELETE FROM file_overrides WHERE game_id = $gid AND relative_path = $rp COLLATE NOCASE;";
             cmd.Parameters.AddWithValue("$gid", gameId);
             cmd.Parameters.AddWithValue("$rp", norm);
             return cmd.ExecuteNonQuery() > 0;

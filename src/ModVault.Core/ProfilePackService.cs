@@ -158,13 +158,13 @@ public static class ProfilePackService
         }
 
         var filesByMod = db.ListMods(gameId).ToDictionary(m => m.Name, m => (m.Id, Files: db.GetModFiles(m.Id).Select(f => f.RelativePath).ToHashSet(StringComparer.OrdinalIgnoreCase)), StringComparer.OrdinalIgnoreCase);
-        var overrides = new List<(string RelativePath, string ModId)>();
+        var overrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var ov in manifest.Overrides ?? [])
             if (ov.WinningModName is not null && ov.RelativePath is not null
-                && filesByMod.TryGetValue(ov.WinningModName, out var winner) && winner.Files.Contains(ov.RelativePath))
-                overrides.Add((ov.RelativePath, winner.Id));
+                && filesByMod.TryGetValue(ov.WinningModName, out var winner) && winner.Files.TryGetValue(ov.RelativePath, out var known))
+                overrides[known] = winner.Id;
 
-        db.ApplyProfile(gameId, settings, overrides);
+        db.ApplyProfile(gameId, settings, overrides.Select(o => (o.Key, o.Value)).ToList());
         int matched = settings.Count, overridesApplied = overrides.Count;
 
         return new MvPackImportResult(

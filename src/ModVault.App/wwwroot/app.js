@@ -375,5 +375,7 @@
   $('diffLeftSelect').addEventListener('change', loadDiff);
   $('diffRightSelect').addEventListener('change', loadDiff);
 
-  loadLocale().then(refresh).catch((err) => toast(err.message, true));
+  loadLocale().then(refresh).catch((err) => {
+    $('studioMain').innerHTML = `<section class="card welcome"><p>${esc(err.message)}</p></section>`;
+  });
 })();

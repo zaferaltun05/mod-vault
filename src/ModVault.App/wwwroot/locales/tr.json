@@ -125,5 +125,7 @@
   "err_overrideInvalid": "Seçilen modda {0} yok.",
   "err_packInvalid": "Bu geçerli bir ModVault profili değil.",
   "err_diffMissing": "Dosya şurada yok: {0}",
-  "err_diffTooLarge": "{0} karşılaştırmak için çok büyük."
+  "err_diffTooLarge": "{0} karşılaştırmak için çok büyük.",
+  "err_session": "Bu sayfanın oturumu yok. ModVault penceresinde yazan adresi açın.",
+  "err_ruleTooLong": "Bir kural çok uzun."
 }

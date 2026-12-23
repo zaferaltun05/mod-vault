@@ -64,11 +64,12 @@ public static class Program
             }
             using (server)
             {
-                Console.WriteLine($"ModVault {LocalWebServer.Version} is running at {server.BaseUrl}");
+                Console.WriteLine($"ModVault {LocalWebServer.Version} is running. Open this address in a browser; do not share it:");
+                Console.WriteLine(server.LaunchUrl);
                 Console.WriteLine("Close this window or press Ctrl+C to stop it.");
                 if (openBrowser)
                 {
-                    try { Process.Start(new ProcessStartInfo(server.BaseUrl) { UseShellExecute = true }); }
+                    try { Process.Start(new ProcessStartInfo(server.LaunchUrl) { UseShellExecute = true }); }
                     catch (System.ComponentModel.Win32Exception) { Console.WriteLine("Open the address above in a browser."); }
                 }
                 var stop = new TaskCompletionSource();
@@ -90,7 +91,8 @@ public static class Program
             using var server = new LocalWebServer(db, engine, dir, Path.Combine(AppContext.BaseDirectory, "wwwroot"));
             server.Start();
             using var http = new HttpClient();
-            if (!(await http.GetStringAsync(server.BaseUrl + "/")).Contains("app.js")) throw new InvalidOperationException("The page is missing.");
+            if (!(await http.GetStringAsync(server.LaunchUrl)).Contains("app.js")) throw new InvalidOperationException("The page is missing.");
+            await http.GetStringAsync(server.BaseUrl + "/api/state"); // refused without the key
 
             var hud = Path.Combine(dir, "sample-game", "Data", "ui", "hud.xml");
             LocalWebServer.SeedSampleArmory(db, engine, dir);

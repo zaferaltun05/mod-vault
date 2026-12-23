@@ -22,7 +22,7 @@ An offline mod manager for Windows games. It installs mods from ZIP archives, sh
 ## Install
 
 1. Download `ModVault-v1.1.0-win-x64-portable.zip` from the Releases page and unpack it to a folder you can write to.
-2. Start `ModVault.exe`. It opens a page in your browser at `http://127.0.0.1:43250`. The page is only reachable from your computer.
+2. Start `ModVault.exe`. It opens a page in your browser. The page is only reachable from your computer, and only with the key in the address that ModVault opens.
 
 Windows 10 or 11, 64-bit. The .NET runtime is included. The program is not code-signed, so Windows SmartScreen may warn you; compare the ZIP with `SHA256SUMS.txt`:
 

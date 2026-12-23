@@ -149,9 +149,11 @@ async function main() {
   writeFileSync(modZip, storedZip({ 'hud.xml': 'MODDED', 'ışık.txt': 'ğüşiöç' }));
 
   const appProc = spawn(appExe, ['--port', String(appPort), '--no-browser', '--vault', vaultDir], {
-    stdio: 'ignore',
+    stdio: ['ignore', 'pipe', 'ignore'],
     windowsHide: true,
   });
+  let output = '';
+  appProc.stdout.on('data', (d) => { output += d; });
 
   const browserProc = spawn(browserBin, [
     '--headless=new',
@@ -166,7 +168,8 @@ async function main() {
 
   let cdp = null;
   try {
-    await waitForHttp(`http://127.0.0.1:${appPort}/api/state`);
+    await waitForHttp(`http://127.0.0.1:${appPort}/`);
+    const launchUrl = output.match(/http:\S+key=\w+/)[0];
     await waitForHttp(`http://127.0.0.1:${cdpPort}/json/list`);
 
     const targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json/list`)).json();
@@ -209,7 +212,12 @@ async function main() {
     };
 
     // 1. An empty vault explains what to do
-    await cdp.send('Page.navigate', { url: `http://127.0.0.1:${appPort}/?lang=en&theme=dark` });
+    await cdp.send('Page.navigate', { url: `http://127.0.0.1:${appPort}/?lang=en` });
+    await cdp.waitFor(`document.body.innerText.includes('not signed in')`);
+    await cdp.send('Page.navigate', { url: launchUrl });
+    await cdp.waitFor(`document.querySelector('.welcome button') && !location.search`);
+    await cdp.eval(`localStorage.setItem('mv_lang', 'en'); localStorage.setItem('mv_theme', 'dark'); location.reload()`);
+    await cdp.waitFor(`document.readyState === 'complete' && document.querySelector('.welcome button') && document.documentElement.dataset.theme === 'dark'`);
     await cdp.waitFor(`document.querySelector('.welcome')`);
     await checkLayout('empty page');
 
@@ -307,8 +315,8 @@ async function main() {
     await checkLayout('sample, Turkish, light');
     await shot('modvault-light-tr.png');
 
-    // 10. The only error the browser may log is the refused input of steps 2 and 3
-    cdp.errors = cdp.errors.filter((e) => !e.includes('status of 400'));
+    // 10. The only error the browser may log is the refused input of steps 1 to 3
+    cdp.errors = cdp.errors.filter((e) => !/status of 40[01]/.test(e));
     assert(cdp.errors.length === 0, `Zero console/runtime errors (got: ${cdp.errors.join('; ')})`);
 
     console.log(`E2E_UI_PASS: ${assertions} real headless browser assertions passed (0 JS errors).`);

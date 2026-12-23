@@ -133,8 +133,12 @@ public sealed class DeploymentEngine
         return (competitors[^1].Mod, competitors[^1].File, false);
     }
 
-    private Dictionary<string, string> Overrides(string gameId) =>
-        _db.ListFileOverrides(gameId).ToDictionary(o => o.RelativePath, o => o.WinningModId, StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, string> Overrides(string gameId)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var o in _db.ListFileOverrides(gameId)) map[o.RelativePath] = o.WinningModId;
+        return map;
+    }
 
     /// <param name="checkDrift">Reads and hashes every deployed file. Leave it out when only the plan is needed.</param>
     public DeploymentPlan BuildPlan(string gameId, bool checkDrift = true)

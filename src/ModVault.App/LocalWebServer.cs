@@ -25,6 +25,13 @@ public sealed class LocalWebServer : IDisposable
     private readonly CancellationTokenSource _cts = new();
 
     public int Port { get; }
+    // Without this key, other accounts and programs on the computer could change files through the server.
+    private readonly string _key = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+    private string CookieName => $"modvault_{Port}"; // browsers share cookies between ports
+
+    /// <summary>Opens the page and signs this browser in. Only the person who started ModVault gets this address.</summary>
+    public string LaunchUrl => $"{BaseUrl}/?key={_key}";
+
     public string BaseUrl => $"http://127.0.0.1:{Port}";
 
     public LocalWebServer(ModVaultDatabase db, DeploymentEngine engine, string vaultRoot, string webRoot, int port = 0)
@@ -75,8 +82,22 @@ public sealed class LocalWebServer : IDisposable
             var path = req.Url?.AbsolutePath ?? "/";
             var method = req.HttpMethod.ToUpperInvariant();
 
+            if (path == "/" && method == "GET" && req.QueryString["key"] is { } key)
+            {
+                if (IsKey(key)) res.Headers["Set-Cookie"] = $"{CookieName}={_key}; Path=/; HttpOnly; SameSite=Strict";
+                res.Headers["Location"] = "/"; // keeps the key out of the address bar and the history
+                res.StatusCode = 303;
+                res.Close();
+                return;
+            }
+
             if (path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
             {
+                if (!IsKey(req.Cookies[CookieName]?.Value))
+                {
+                    await WriteJsonAsync(res, 401, new { error = "Open ModVault with the address shown in its window.", code = "session" });
+                    return;
+                }
                 if (method is "POST" or "PUT" or "PATCH" or "DELETE")
                 {
                     var origin = req.Headers["Origin"];
@@ -384,6 +405,9 @@ public sealed class LocalWebServer : IDisposable
         await res.OutputStream.WriteAsync(data);
         res.Close();
     }
+
+    private bool IsKey(string? value) => value is not null &&
+        System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(value), Encoding.UTF8.GetBytes(_key));
 
     private static bool IsAllowedHost(string? host)
     {

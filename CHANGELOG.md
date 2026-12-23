@@ -6,6 +6,7 @@
 - Several games, rules with version ranges, sorting by rules, a choice for single files, line-by-line comparison, a file check and an operation history.
 - `.mvpack` profiles with a checksum. They replace the `.mvprofile.json` export.
 - Recovery after a crash: an unfinished change is undone at the next start.
+- The local server only answers the browser that ModVault opened.
 - Hard links for large files on the same drive.
 - The package contains the .NET runtime, and the vault folder can be moved.
 

@@ -20,7 +20,7 @@ Windows oyunları için çevrimdışı mod yöneticisi. Modları ZIP arşivinden
 ## Kurulum
 
 1. Releases sayfasından `ModVault-v1.1.0-win-x64-portable.zip` dosyasını indirip yazılabilir bir klasöre açın.
-2. `ModVault.exe` dosyasını çalıştırın. Tarayıcınızda `http://127.0.0.1:43250` açılır. Bu sayfaya yalnızca sizin bilgisayarınızdan ulaşılır.
+2. `ModVault.exe` dosyasını çalıştırın. Tarayıcınızda bir sayfa açılır. Bu sayfaya yalnızca sizin bilgisayarınızdan ve ModVault'un açtığı adresteki anahtarla ulaşılır.
 
 64 bit Windows 10 veya 11 gerekir. .NET paketin içindedir. Program imzalı olmadığı için Windows SmartScreen uyarabilir; ZIP dosyasını `SHA256SUMS.txt` ile karşılaştırın.
 

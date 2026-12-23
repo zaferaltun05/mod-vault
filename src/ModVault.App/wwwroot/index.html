@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ModVault — Armory Forge</title>
+  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/logo.svg" alt="ModVault Logo" class="brand-logo" />
+      <div>
+        <h1 data-i18n="appTitle">ModVault</h1>
+        <p class="subtitle" data-i18n="appSubtitle">Armory Forge · Deterministic Load Order, Conflict Inspector & Vanilla Rollback</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="btnSeed" class="btn btn-secondary" data-i18n="btnSeedSample">Create Sample Armory</button>
+      <a id="btnManifest" href="#" class="btn btn-secondary hidden" download data-i18n="btnExportManifest">Export .mvprofile.json</a>
+      <button id="btnDeploy" class="btn btn-primary hidden" data-i18n="btnDeploy">Deploy Profile</button>
+      <button id="btnRollback" class="btn btn-safe hidden" data-i18n="btnRollback">Rollback to Vanilla</button>
+      <div class="pill-group">
+        <button id="btnLang" class="btn-pill">EN</button>
+        <button id="btnTheme" class="btn-pill" data-i18n="themeDark">Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <section id="kpiStrip" class="kpi-strip"></section>
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <main id="studioMain" class="studio-grid"></main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

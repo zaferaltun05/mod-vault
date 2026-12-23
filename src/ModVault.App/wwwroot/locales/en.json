@@ -1,0 +1,20 @@
+{
+  "appTitle": "ModVault",
+  "appSubtitle": "Armory Forge · Deterministic Load Order, Conflict Inspector & Vanilla Rollback",
+  "themeDark": "Dark",
+  "themeLight": "Light",
+  "btnSeedSample": "Create Sample Armory",
+  "btnExportManifest": "Export .mvprofile.json",
+  "btnDeploy": "Deploy Profile",
+  "btnRollback": "Rollback to Vanilla",
+  "loadOrderTitle": "Mod Load Order (Higher Priority Wins Conflicts)",
+  "conflictsTitle": "File Conflict Inspector",
+  "depsTitle": "Dependency & Rule Warnings",
+  "emptyGames": "No games registered yet. Click 'Create Sample Armory' to test isolated mod deployment and vanilla rollback.",
+  "noConflicts": "No file conflicts across active mods.",
+  "noWarnings": "All dependency rules satisfied.",
+  "vanillaSafe": "Vanilla Backups",
+  "deployedFiles": "Deployed Mod Files",
+  "activeMods": "Active Mods",
+  "conflictCount": "File Conflicts"
+}

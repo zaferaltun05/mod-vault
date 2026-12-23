@@ -1,0 +1,81 @@
+:root[data-theme="dark"] {
+  --bg: #121218;
+  --surface: #1B1C25;
+  --surface-alt: #232533;
+  --border: #2D2F3E;
+  --text: #F4F4F8;
+  --muted: #A1A4B8;
+  --indigo: #6366F1;
+  --indigo-soft: rgba(99, 102, 241, 0.16);
+  --rust: #F97316;
+  --rust-soft: rgba(249, 115, 22, 0.16);
+  --safe: #22C55E;
+  --safe-soft: rgba(34, 197, 94, 0.15);
+  --danger: #EF4444;
+}
+
+:root[data-theme="light"] {
+  --bg: #F5F5F9;
+  --surface: #FFFFFF;
+  --surface-alt: #ECEEF6;
+  --border: #DCDDE8;
+  --text: #14151F;
+  --muted: #52556A;
+  --indigo: #4338CA;
+  --indigo-soft: rgba(67, 56, 202, 0.11);
+  --rust: #C2410C;
+  --rust-soft: rgba(194, 65, 12, 0.12);
+  --safe: #15803D;
+  --safe-soft: rgba(21, 128, 61, 0.12);
+  --danger: #B91C1C;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.45; }
+.mono { font-family: "Cascadia Code", "Consolas", monospace; font-size: 0.8rem; }
+.muted { color: var(--muted); }
+.hidden { display: none !important; }
+
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 22px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand-logo { width: 38px; height: 38px; border-radius: 9px; }
+.brand h1 { margin: 0; font-size: 1.18rem; }
+.subtitle { margin: 0; font-size: 0.8rem; color: var(--muted); }
+.topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.btn { border: 1px solid var(--border); border-radius: 8px; padding: 7px 13px; font-weight: 600; font-size: 0.83rem; cursor: pointer; background: var(--surface-alt); color: var(--text); text-decoration: none; }
+.btn-primary { background: var(--indigo); color: #FFFFFF; border-color: var(--indigo); }
+.btn-safe { background: var(--safe-soft); color: var(--safe); border-color: var(--safe); }
+.btn-sm { padding: 4px 8px; font-size: 0.75rem; }
+.pill-group { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.btn-pill { border: none; background: var(--surface-alt); color: var(--text); padding: 7px 11px; cursor: pointer; font-weight: 600; font-size: 0.8rem; }
+.btn-pill + .btn-pill { border-left: 1px solid var(--border); }
+
+.kpi-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 14px 22px; }
+.kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 15px; display: flex; flex-direction: column; gap: 3px; }
+.kpi-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.kpi-val { font-size: 1.3rem; font-weight: 700; }
+.val-safe { color: var(--safe); }
+.val-rust { color: var(--rust); }
+
+.studio-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; padding: 0 22px 26px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+.card h2 { margin: 0 0 12px; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+
+.mod-row {
+  border: 1px solid var(--border); border-left: 3px solid var(--indigo); border-radius: 9px;
+  padding: 10px 12px; margin-bottom: 9px; background: var(--surface-alt);
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+}
+.mod-row.disabled { opacity: 0.55; border-left-color: var(--border); }
+.mod-actions { display: flex; gap: 6px; align-items: center; }
+
+.conflict-card {
+  border: 1px solid var(--rust); background: var(--rust-soft); border-radius: 9px;
+  padding: 10px 12px; margin-bottom: 9px; font-size: 0.83rem;
+}
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 700; background: var(--indigo-soft); color: var(--indigo); }
+.badge-rust { background: var(--rust-soft); color: var(--rust); border: 1px solid var(--rust); }
+.badge-safe { background: var(--safe-soft); color: var(--safe); border: 1px solid var(--safe); }
+.empty-state { color: var(--muted); font-size: 0.86rem; padding: 18px; border: 1px dashed var(--border); border-radius: 9px; text-align: center; }
+.toast { position: fixed; right: 20px; bottom: 20px; background: var(--surface); border: 1px solid var(--indigo); color: var(--text); padding: 9px 14px; border-radius: 8px; z-index: 99; }

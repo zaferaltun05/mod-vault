@@ -1,0 +1,20 @@
+{
+  "appTitle": "ModVault",
+  "appSubtitle": "Zırh Ocağı · Belirleyici Yükleme Sırası, Çakışma Denetçisi ve Vanilla Geri Yükleme",
+  "themeDark": "Koyu",
+  "themeLight": "Açık",
+  "btnSeedSample": "Örnek Profil Oluştur",
+  "btnExportManifest": ".mvprofile.json İndir",
+  "btnDeploy": "Profili Uygula",
+  "btnRollback": "Vanilla'ya Geri Dön",
+  "loadOrderTitle": "Mod Yükleme Sırası (Yüksek Öncelik Çakışmayı Kazanır)",
+  "conflictsTitle": "Dosya Çakışması Denetçisi",
+  "depsTitle": "Bağımlılık ve Kural Uyarıları",
+  "emptyGames": "Henüz oyun kayıtlı değil. İzole mod kurulumu ve vanilla geri yüklemeyi denemek için 'Örnek Profil Oluştur' düğmesine basın.",
+  "noConflicts": "Etkin modlar arasında dosya çakışması yok.",
+  "noWarnings": "Tüm bağımlılık kuralları sağlandı.",
+  "vanillaSafe": "Vanilla Yedeği",
+  "deployedFiles": "Uygulanan Mod Dosyası",
+  "activeMods": "Etkin Mod",
+  "conflictCount": "Dosya Çakışması"
+}

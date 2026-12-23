@@ -1,22 +1,26 @@
-name: ModVault CI
+name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
-    branches: [ main ]
+
+permissions:
+  contents: read
 
 jobs:
-  build-and-test:
+  test:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
-      - name: Restore
-        run: dotnet restore ModVault.sln
-      - name: Build
-        run: dotnet build ModVault.sln --configuration Release --no-restore
-      - name: Test
-        run: dotnet test ModVault.sln --configuration Release --no-build --verbosity normal
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: dotnet test -c Release
+      - run: node scripts/ui-e2e.mjs
+      - run: scripts/package.ps1 -SmokeTest
+        shell: pwsh

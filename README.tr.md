@@ -1,25 +1,35 @@
-# ModVault — Zırh Ocağı
+# ModVault
 
-> **C# / .NET 10** ve **SQLite** ile geliştirilmiş çevrimdışı, hesap gerektirmeyen oyun mod yöneticisi — Zip Slip korumalı arşiv açma, belirleyici yükleme sırası, dosya çakışması denetçisi, bağımlılık kontrolü, SHA-256 vanilla yedekleme ve tek tıkla geri yükleme.
+Windows oyunları için çevrimdışı mod yöneticisi. Modları ZIP arşivinden kurar, hangi modların aynı dosyayı değiştirdiğini gösterir ve istediğinizde özgün oyun dosyalarını geri koyar.
 
-English documentation: [README.md](README.md)
+[English](README.md) · [Değişiklikler](CHANGELOG.md)
 
-![ModVault Koyu Arayüz (EN)](docs/screenshots/modvault-dark-en.png)
+![Aynı dosyaları değiştiren iki mod, açık tema](docs/screenshots/modvault-light-tr.png)
 
-## Özellikler
-- **Güvenli Arşiv Açma:** Zip Slip (`../`), kök dizin yolları, ayrılmış Windows adları ve zip bombalarını tek bayt yazmadan engeller.
-- **Yükleme Sırası ve Çakışma Denetçisi:** Çakışan tüm dosya yollarını ve yüksek önceliğe göre kazanan modu açıkça listeler.
-- **Bağımlılık Kontrolü:** Eksik `requires` bağımlılıklarını ve `conflicts_with` uyumsuzluklarını uyarır.
-- **Vanilla Koruma ve Geri Yükleme:** Üzerine yazılmadan önce özgün oyun dosyalarını SHA-256 ile yedekler; tek tıkla vanilla duruma döner.
-- **Yalnızca Manifest Paylaşımı (`.mvprofile.json`):** Telifli mod dosyalarını dağıtmadan yükleme sırası paylaşımı.
+## Neler yapar?
 
-![ModVault Açık Arayüz (TR)](docs/screenshots/modvault-light-tr.png)
+- **Özgün dosyaları saklar.** Bir mod oyun dosyasını değiştirmeden önce özgün dosya kopyalanır ve kopya SHA-256 ile denetlenir. *Özgün oyuna dön* hepsini geri koyar.
+- **Ya hep ya hiç.** Her değişiklik, ilk dosyaya dokunulmadan önce kaydedilir. Dosya kilitliyse, disk dolarsa veya program yarıda kapanırsa yapılanlar geri alınır; en geç ModVault yeniden açıldığında.
+- **Çakışmaları gösterir.** Aynı dosya birden çok modda varsa listede altta olan kazanır. Tek bir dosya için başka mod seçebilir, metin dosyalarını satır satır karşılaştırabilirsiniz.
+- **Kuralları bilir.** Bir mod başka bir modu gerektirebilir (`Core Framework >=1.2.0`), ondan sonra yüklenebilir veya onunla çalışmıyor olarak işaretlenebilir. Liste bu kurallara göre sıralanabilir.
+- **Elle yaptığınız değişikliği korur.** Uygulanmış bir mod dosyası sonradan değiştiyse, o hâli yenilenmeden önce kasada saklanır.
+- **Güvensiz arşivi reddeder:** klasör dışına çıkan yollar, Windows aygıt adları, yinelenen adlar ve 4 GB'tan fazlasına açılan arşivler.
+- **Modu değil profili paylaşır.** `.mvpack` dosyasında sıra, kurallar ve seçimler vardır; mod dosyası yoktur.
+- Türkçe ve İngilizce, açık ve koyu tema. Hesap, izleme veya internet bağlantısı yok.
 
-## Hızlı Başlangıç
-```powershell
-dotnet test ModVault.sln -c Release
-dotnet run --project src/ModVault.App/ModVault.App.csproj -- --port 43250 --seed-sample
-```
+## Kurulum
 
-## Lisans
-[MIT](LICENSE)
+1. Releases sayfasından `ModVault-v1.1.0-win-x64-portable.zip` dosyasını indirip yazılabilir bir klasöre açın.
+2. `ModVault.exe` dosyasını çalıştırın. Tarayıcınızda `http://127.0.0.1:43250` açılır. Bu sayfaya yalnızca sizin bilgisayarınızdan ulaşılır.
+
+64 bit Windows 10 veya 11 gerekir. .NET paketin içindedir. Program imzalı olmadığı için Windows SmartScreen uyarabilir; ZIP dosyasını `SHA256SUMS.txt` ile karşılaştırın.
+
+Modlar ve yedekler programın yanındaki `vault` klasöründedir. Klasörün tamamı taşınabilir. Modlar uygulanmışken silmeyin: özgün oyun dosyalarınız oradadır.
+
+## Sınırlar
+
+Yalnızca `.zip` açar. `plugins.txt` gibi eklenti listelerini yönetmez, mod sitelerinden indirme yapmaz. Üretilmiş oyun klasörleriyle denendi, ticari bir oyunla denenmedi. Ayrıntı: [Bilinen sınırlar](docs/KNOWN_LIMITATIONS.md).
+
+ModVault, insan yönlendirmesiyle yapay zekâ kodlama ajanları (Claude Code ve Antigravity) kullanılarak geliştirildi.
+
+[MIT lisansı](LICENSE)

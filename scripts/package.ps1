@@ -1,56 +1,57 @@
-param(
-    [string]$Version = "1.0.0",
-    [switch]$SmokeTest
-)
-
-$ErrorActionPreference = "Stop"
-$RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
-$ReleaseDir = Join-Path $RepoRoot "releases\v$Version"
-$StageDir = Join-Path $env:TEMP ("modvault-pkg-" + [guid]::NewGuid().ToString("N"))
-$ZipPath = Join-Path $ReleaseDir "ModVault-v$Version-win-x64-portable.zip"
-$SumsPath = Join-Path $ReleaseDir "SHA256SUMS.txt"
-
-New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
-New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
+<#
+.SYNOPSIS
+  Builds the portable ZIP and SHA256SUMS.txt under releases\v<version>\ and, with -SmokeTest, unpacks and uses it.
+  Everything temporary stays inside the releases folder.
+#>
+param([switch]$SmokeTest)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$version = ([xml](Get-Content (Join-Path $root 'Directory.Build.props') -Raw)).Project.PropertyGroup.Version
+$release = Join-Path $root "releases\v$version"
+$stage = Join-Path $root "releases\stage-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+$name = "ModVault-v$version-win-x64-portable"
+$zip = Join-Path $release "$name.zip"
+New-Item -ItemType Directory -Force $release, $stage | Out-Null
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
 try {
-    dotnet publish (Join-Path $RepoRoot "src\ModVault.App\ModVault.App.csproj") `
-        -c Release `
-        -o $StageDir `
-        --no-restore `
-        -v minimal
-    if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed." }
+    # With the runtime inside, nothing has to be installed.
+    dotnet publish (Join-Path $root 'src\ModVault.App\ModVault.App.csproj') -c Release -r win-x64 --self-contained true -p:DebugType=none -o (Join-Path $stage $name) -v quiet --nologo
+    if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed.' }
+    foreach ($file in 'README.md', 'README.tr.md', 'LICENSE', 'CHANGELOG.md', 'SECURITY.md', 'THIRD_PARTY_NOTICES.md') { Copy-Item (Join-Path $root $file) (Join-Path $stage $name) }
+    Copy-Item (Join-Path $root 'docs') (Join-Path $stage "$name\docs") -Recurse
 
-    foreach ($doc in @("README.md", "README.tr.md", "LICENSE", "THIRD_PARTY_NOTICES.md")) {
-        Copy-Item (Join-Path $RepoRoot $doc) (Join-Path $StageDir $doc) -Force
-    }
-
-    if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [System.IO.Compression.ZipFile]::CreateFromDirectory($StageDir, $ZipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
-
-    $hash = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    "$hash  $(Split-Path $ZipPath -Leaf)" | Set-Content -Path $SumsPath -Encoding Ascii
-
-    $sizeKb = [math]::Round((Get-Item $ZipPath).Length / 1KB, 1)
-    Write-Output "PACKAGED: $ZipPath ($sizeKb KB)"
-    Write-Output "SHA256: $hash"
+    # Fixed order and time, so that the same files always give the same ZIP.
+    if (Test-Path $zip) { Remove-Item $zip }
+    $archive = [IO.Compression.ZipFile]::Open($zip, 'Create')
+    try {
+        $files = [string[]](Get-ChildItem $stage -Recurse -File | ForEach-Object { $_.FullName.Substring($stage.Length + 1) })
+        [Array]::Sort($files, [StringComparer]::Ordinal)
+        foreach ($file in $files) {
+            $entry = $archive.CreateEntry($file.Replace('\', '/'), 'Optimal')
+            $entry.LastWriteTime = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
+            $target = $entry.Open()
+            $source = [IO.File]::OpenRead((Join-Path $stage $file))
+            try { $source.CopyTo($target) } finally { $source.Dispose(); $target.Dispose() }
+        }
+    } finally { $archive.Dispose() }
+    $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+    [IO.File]::WriteAllText((Join-Path $release 'SHA256SUMS.txt'), "$hash  $name.zip`n")
+    Write-Output ('{0}.zip  {1} files, {2:N1} MB' -f $name, $files.Count, ((Get-Item $zip).Length / 1MB))
+    Write-Output "SHA-256 $hash"
 
     if ($SmokeTest) {
-        $SmokeDir = Join-Path $env:TEMP ("modvault-smoke-" + [guid]::NewGuid().ToString("N"))
-        try {
-            [System.IO.Compression.ZipFile]::ExtractToDirectory($ZipPath, $SmokeDir)
-            $exe = Join-Path $SmokeDir "ModVault.exe"
-            if (-not (Test-Path $exe)) { throw "ModVault.exe missing from zip." }
-            $outText = (& $exe --self-check --vault (Join-Path $SmokeDir "smoke-vault") 2>&1 | Out-String)
-            if ($LASTEXITCODE -ne 0 -or ($outText -notmatch "MODVAULT_SELF_CHECK_OK")) {
-                throw "Smoke self-check failed: $outText"
-            }
-            Write-Output "SMOKE PASS: unpacked into empty dir and verified /api/state"
-        } finally {
-            if (Test-Path $SmokeDir) { Remove-Item $SmokeDir -Recurse -Force -ErrorAction SilentlyContinue }
-        }
+        $line = (Get-Content (Join-Path $release 'SHA256SUMS.txt') -Raw).Trim() -split '\s+'
+        if ((Get-FileHash (Join-Path $release $line[1]) -Algorithm SHA256).Hash -ne $line[0]) { throw 'SHA256SUMS.txt does not belong to the ZIP.' }
+        # A space and Turkish letters, as in many real paths. No .NET may be found from outside.
+        $place = Join-Path $stage ("smoke " + [char]0x011E + [char]0x00FC + [char]0x015F)
+        [IO.Compression.ZipFile]::ExtractToDirectory($zip, $place)
+        $env:DOTNET_ROOT = Join-Path $stage 'nothing'
+        $env:DOTNET_MULTILEVEL_LOOKUP = '0'
+        $answer = & (Join-Path $place "$name\ModVault.exe") --self-check
+        if ($LASTEXITCODE -ne 0 -or "$answer" -ne "MODVAULT_SELF_CHECK_OK $version") { throw "The self-check failed: $answer" }
+        Write-Output 'The unpacked package starts, applies the sample mods, restores the original files and shows the page.'
     }
 } finally {
-    if (Test-Path $StageDir) { Remove-Item $StageDir -Recurse -Force -ErrorAction SilentlyContinue }
+    Remove-Item $stage -Recurse -Force
 }

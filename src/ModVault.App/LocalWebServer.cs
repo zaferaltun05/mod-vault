@@ -14,6 +14,9 @@ public sealed class LocalWebServer : IDisposable
         WriteIndented = false
     };
 
+    public static readonly string Version = typeof(LocalWebServer).Assembly.GetName().Version!.ToString(3);
+    private const long MaxUploadBytes = 2L * 1024 * 1024 * 1024;
+
     private readonly ModVaultDatabase _db;
     private readonly DeploymentEngine _engine;
     private readonly string _vaultRoot;
@@ -58,6 +61,8 @@ public sealed class LocalWebServer : IDisposable
         res.Headers["X-Content-Type-Options"] = "nosniff";
         res.Headers["Referrer-Policy"] = "no-referrer";
         res.Headers["Cache-Control"] = "no-store";
+        res.Headers["X-Frame-Options"] = "DENY";
+        res.Headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
         try
         {
@@ -80,9 +85,16 @@ public sealed class LocalWebServer : IDisposable
                         await WriteJsonAsync(res, 403, new { error = "Forbidden cross-origin request." });
                         return;
                     }
-                    if (req.ContentLength64 > 0 && !(req.ContentType ?? "").StartsWith("application/json", StringComparison.OrdinalIgnoreCase))
+                    // Archives are streamed to disk; a cross-site page cannot send this type without permission.
+                    var upload = method == "POST" && path.EndsWith("/mods", StringComparison.Ordinal);
+                    if (req.ContentLength64 > (upload ? MaxUploadBytes : 8 * 1024 * 1024))
                     {
-                        await WriteJsonAsync(res, 415, new { error = "Content-Type must be application/json." });
+                        await WriteJsonAsync(res, 413, new { error = "Payload too large.", code = "archiveTooLarge" });
+                        return;
+                    }
+                    if (req.HasEntityBody && !(req.ContentType ?? "").StartsWith(upload ? "application/zip" : "application/json", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await WriteJsonAsync(res, 415, new { error = "Unexpected Content-Type." });
                         return;
                     }
                 }
@@ -92,11 +104,23 @@ public sealed class LocalWebServer : IDisposable
 
             await ServeStaticAsync(res, path);
         }
-        catch (KeyNotFoundException ex) { await WriteJsonAsync(res, 404, new { error = ex.Message }); }
-        catch (InvalidDataException ex) { await WriteJsonAsync(res, 400, new { error = ex.Message }); }
-        catch (ArgumentException ex) { await WriteJsonAsync(res, 400, new { error = ex.Message }); }
-        catch (JsonException) { await WriteJsonAsync(res, 400, new { error = "Invalid JSON body." }); }
-        catch (Exception ex) { await WriteJsonAsync(res, 500, new { error = ex.Message }); }
+        catch (JsonException) { await TryWriteErrorAsync(res, 400, new InvalidDataException("Invalid JSON body.")); }
+        catch (Exception ex)
+        {
+            await TryWriteErrorAsync(res, ex switch
+            {
+                KeyNotFoundException or FileNotFoundException => 404,
+                InvalidDataException or ArgumentException or FormatException => 400,
+                IOException or UnauthorizedAccessException => 409,
+                _ => 500
+            }, ex);
+        }
+    }
+
+    private static async Task TryWriteErrorAsync(HttpListenerResponse res, int status, Exception ex)
+    {
+        try { await WriteJsonAsync(res, status, new { error = ex.Message, code = ex.Data["code"] as string ?? "", detail = ex.Data["detail"] as string ?? "" }); }
+        catch (Exception e) when (e is HttpListenerException or InvalidOperationException) { } // the browser is gone or the answer has begun
     }
 
     private async Task HandleApiAsync(HttpListenerRequest req, HttpListenerResponse res, string method, string path)
@@ -108,19 +132,21 @@ public sealed class LocalWebServer : IDisposable
             {
                 game = g,
                 mods = _db.ListMods(g.Id),
-                plan = _engine.BuildPlan(g.Id),
+                plan = _engine.BuildPlan(g.Id, checkDrift: false),
+                overrides = _db.ListFileOverrides(g.Id),
+                transactions = _db.ListTransactions(g.Id),
                 vanillaBackupCount = _db.GetVanillaBackups(g.Id).Count,
                 deployedCount = _db.GetDeploymentJournal(g.Id).Count
             }).ToList();
 
-            await WriteJsonAsync(res, 200, new { version = "1.0.0", games = details });
+            await WriteJsonAsync(res, 200, new { version = Version, games = details });
             return;
         }
 
         if (method == "POST" && path == "/api/games")
         {
             var b = await ReadJsonAsync(req);
-            var g = _db.AddGame(GetStr(b, "name"), GetStr(b, "gameDataDir"), GetStr(b, "profileName", "Default"));
+            var g = _engine.AddGame(GetStr(b, "name"), GetStr(b, "gameDataDir"), GetStr(b, "profileName", "Default"));
             await WriteJsonAsync(res, 201, g);
             return;
         }
@@ -133,32 +159,94 @@ public sealed class LocalWebServer : IDisposable
         }
 
         var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length == 4 && parts[1] == "games" && parts[3] == "deploy" && method == "POST")
+        if (parts.Length == 3 && parts[1] == "games" && method == "DELETE")
         {
-            await WriteJsonAsync(res, 200, _engine.Deploy(parts[2]));
+            _engine.RemoveGame(parts[2]);
+            await WriteJsonAsync(res, 200, new { deleted = true });
             return;
         }
-        if (parts.Length == 4 && parts[1] == "games" && parts[3] == "rollback" && method == "POST")
+        if (parts.Length == 4 && parts[1] == "games")
         {
-            await WriteJsonAsync(res, 200, _engine.RollbackToVanilla(parts[2]));
-            return;
+            var gameId = parts[2];
+            switch (parts[3])
+            {
+                case "mods" when method == "POST":
+                    await WriteJsonAsync(res, 201, await ImportUploadAsync(req, gameId));
+                    return;
+                case "deploy" when method == "POST":
+                    var dep = _engine.Deploy(gameId);
+                    await WriteJsonAsync(res, dep.Succeeded ? 200 : 409, dep);
+                    return;
+                case "rollback" when method == "POST":
+                    var rb = _engine.RollbackToVanilla(gameId);
+                    await WriteJsonAsync(res, rb.Succeeded ? 200 : 409, rb);
+                    return;
+                case "autosort" when method == "POST":
+                    var sort = _engine.AutoSortLoadOrder(gameId);
+                    await WriteJsonAsync(res, sort.Succeeded ? 200 : 409, sort);
+                    return;
+                case "audit" when method == "POST":
+                    await WriteJsonAsync(res, 200, _engine.AuditIntegrity(gameId));
+                    return;
+                case "overrides" when method == "POST":
+                {
+                    var b = await ReadJsonAsync(req);
+                    var rel = GetStr(b, "relativePath");
+                    var winId = GetStr(b, "winningModId");
+                    if (string.IsNullOrWhiteSpace(rel)) throw new ArgumentException("relativePath is required.");
+                    if (string.IsNullOrWhiteSpace(winId))
+                        _db.ClearFileOverride(gameId, rel);
+                    else
+                        _db.SetFileOverride(gameId, rel, winId);
+                    await WriteJsonAsync(res, 200, new { updated = true });
+                    return;
+                }
+                case "diff" when method == "POST":
+                {
+                    var b = await ReadJsonAsync(req);
+                    var diff = _engine.CompareConflictingFile(
+                        gameId,
+                        GetStr(b, "relativePath"),
+                        GetStr(b, "leftModId"),
+                        GetStr(b, "rightModId"));
+                    await WriteJsonAsync(res, 200, diff);
+                    return;
+                }
+                case "mvpack" when method == "GET":
+                {
+                    var bytes = ProfilePackService.ExportMvPack(_db, gameId);
+                    res.StatusCode = 200;
+                    res.ContentType = "application/zip";
+                    res.Headers["Content-Disposition"] = $"attachment; filename=\"{gameId}.mvpack\"";
+                    res.ContentLength64 = bytes.Length;
+                    await res.OutputStream.WriteAsync(bytes);
+                    res.Close();
+                    return;
+                }
+                case "mvpack" when method == "POST":
+                {
+                    var b = await ReadJsonAsync(req);
+                    var b64 = GetStr(b, "packBase64");
+                    if (string.IsNullOrWhiteSpace(b64)) throw new ArgumentException("packBase64 is required.");
+                    var raw = Convert.FromBase64String(b64);
+                    var imp = ProfilePackService.ImportMvPack(_db, gameId, raw);
+                    await WriteJsonAsync(res, 200, imp);
+                    return;
+                }
+            }
         }
-        if (parts.Length == 4 && parts[1] == "games" && parts[3] == "manifest" && method == "GET")
-        {
-            var manifest = _engine.ExportProfileManifest(parts[2]);
-            var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
-            res.StatusCode = 200;
-            res.ContentType = "application/json; charset=utf-8";
-            res.Headers["Content-Disposition"] = $"attachment; filename=\"{parts[2]}.mvprofile.json\"";
-            res.ContentLength64 = bytes.Length;
-            await res.OutputStream.WriteAsync(bytes);
-            res.Close();
-            return;
-        }
+
         if (parts.Length == 4 && parts[1] == "mods" && parts[3] == "toggle" && method == "POST")
         {
             var ok = _db.ToggleMod(parts[2]);
             await WriteJsonAsync(res, ok ? 200 : 404, new { toggled = ok });
+            return;
+        }
+        if (parts.Length == 4 && parts[1] == "mods" && parts[3] == "rules" && method == "PUT")
+        {
+            var b = await ReadJsonAsync(req);
+            var ok = _db.UpdateModRules(parts[2], GetStr(b, "requiresMod"), GetStr(b, "conflictsWith"), GetStr(b, "loadAfter"));
+            await WriteJsonAsync(res, ok ? 200 : 404, new { updated = ok });
             return;
         }
         if (parts.Length == 4 && parts[1] == "mods" && parts[3] == "order" && method == "POST")
@@ -179,14 +267,55 @@ public sealed class LocalWebServer : IDisposable
         await WriteJsonAsync(res, 404, new { error = "Not found." });
     }
 
+    private async Task<ModEntry> ImportUploadAsync(HttpListenerRequest req, string gameId)
+    {
+        // HttpListener reads the query with the system encoding, so it is decoded as UTF-8 here.
+        var query = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pair in (req.Url?.Query ?? "").TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var at = pair.IndexOf('=');
+            if (at > 0) query[pair[..at]] = Uri.UnescapeDataString(pair[(at + 1)..].Replace('+', ' '));
+        }
+        string Q(string key) => query.GetValueOrDefault(key, "");
+
+        _ = _db.GetGame(gameId) ?? throw VaultError.GameMissing(gameId);
+        _db.RequireFreeModName(gameId, Q("name"));
+        var incoming = Path.Combine(_vaultRoot, "incoming");
+        Directory.CreateDirectory(incoming);
+        var temp = Path.Combine(incoming, $"{Guid.NewGuid():N}.zip");
+        try
+        {
+            await using (var file = File.Create(temp))
+            {
+                var buffer = new byte[128 * 1024];
+                long total = 0;
+                int read;
+                while ((read = await req.InputStream.ReadAsync(buffer)) > 0)
+                {
+                    if ((total += read) > MaxUploadBytes) throw VaultError.Data("archiveTooLarge", "The archive is larger than 2 GB.");
+                    await file.WriteAsync(buffer.AsMemory(0, read));
+                }
+            }
+            try
+            {
+                return _engine.ImportModZip(gameId, Q("name"), Q("version"), temp, Q("category"), Q("requires"), Q("conflicts"), Q("after"), Q("strip") == "1");
+            }
+            catch (InvalidDataException ex) when (ex.Data["code"] is null)
+            {
+                throw VaultError.Data("archiveInvalid", "The file is not a readable ZIP archive.");
+            }
+        }
+        finally { File.Delete(temp); }
+    }
+
     public static void SeedSampleArmory(ModVaultDatabase db, DeploymentEngine engine, string vaultRoot)
     {
         if (db.ListGames().Count > 0) return;
         var sampleGameDir = Path.Combine(vaultRoot, "sample-game", "Data");
-        Directory.CreateDirectory(Path.Combine(sampleGameDir, "textures"));
+        Directory.CreateDirectory(Path.Combine(sampleGameDir, "config"));
         Directory.CreateDirectory(Path.Combine(sampleGameDir, "ui"));
-        File.WriteAllText(Path.Combine(sampleGameDir, "textures", "sky.dds"), "VANILLA_SKY_TEXTURE_V1");
-        File.WriteAllText(Path.Combine(sampleGameDir, "ui", "hud.xml"), "<hud theme='vanilla'/>");
+        File.WriteAllText(Path.Combine(sampleGameDir, "config", "graphics.ini"), "[Display]\nResolution=1920x1080\nShadows=Medium\nBloom=true\n");
+        File.WriteAllText(Path.Combine(sampleGameDir, "ui", "hud.xml"), "<hud theme=\"vanilla\">\n  <scale>1.0</scale>\n</hud>\n");
 
         var game = db.AddGame("Starrealm RPG (Sample)", sampleGameDir, "Graphics Overhaul");
 
@@ -207,27 +336,32 @@ public sealed class LocalWebServer : IDisposable
             return p;
         }
 
-        var z1 = MakeZip("CoreFramework_v1.2.zip", new() { ["scripts/core_lib.lua"] = "-- Core Framework v1.2" });
+        var z1 = MakeZip("CoreFramework_v1.4.zip", new()
+        {
+            ["scripts/core_lib.lua"] = "-- Core Framework v1.4.0\nreturn { api = 14 }\n"
+        });
         var z2 = MakeZip("HDTextures_v2.0.zip", new()
         {
-            ["textures/sky.dds"] = "HD_4K_SKY_TEXTURE",
-            ["ui/hud.xml"] = "<hud theme='hd-textures'/>"
+            ["config/graphics.ini"] = "[Display]\nResolution=2560x1440\nShadows=Ultra\nBloom=true\nAnisotropic=16x\n",
+            ["ui/hud.xml"] = "<hud theme=\"hd-textures\">\n  <scale>1.15</scale>\n  <font>CrispSans</font>\n</hud>\n"
         });
         var z3 = MakeZip("DarkUI_v3.1.zip", new()
         {
-            ["ui/hud.xml"] = "<hud theme='dark-armory'/>",
-            ["ui/minimap.xml"] = "<minimap style='compact'/>"
+            ["config/graphics.ini"] = "[Display]\nResolution=2560x1440\nShadows=High\nBloom=false\nNightGamma=1.12\n",
+            ["ui/hud.xml"] = "<hud theme=\"dark-armory\">\n  <scale>1.05</scale>\n  <font>ArmoryMono</font>\n</hud>\n",
+            ["ui/minimap.xml"] = "<minimap style=\"compact\"/>\n"
         });
 
-        engine.ImportModZip(game.Id, "Core Framework", "1.2.0", z1, "Framework");
-        engine.ImportModZip(game.Id, "HD Textures Pack", "2.0.0", z2, "Graphics", requiresMod: "Core Framework");
-        engine.ImportModZip(game.Id, "Dark UI Overhaul", "3.1.0", z3, "UI", requiresMod: "Core Framework");
+        engine.ImportModZip(game.Id, "Core Framework", "1.4.0", z1, "Framework");
+        engine.ImportModZip(game.Id, "HD Textures Pack", "2.0.0", z2, "Graphics", requiresMod: "Core Framework >=1.2.0");
+        engine.ImportModZip(game.Id, "Dark UI Overhaul", "3.1.0", z3, "UI", requiresMod: "Core Framework ^1.0.0", loadAfter: "HD Textures Pack");
         engine.Deploy(game.Id);
     }
 
     private async Task ServeStaticAsync(HttpListenerResponse res, string urlPath)
     {
-        var rel = urlPath == "/" ? "index.html" : urlPath.TrimStart('/');
+        var decoded = Uri.UnescapeDataString(urlPath);
+        var rel = decoded == "/" ? "index.html" : decoded.TrimStart('/');
         var full = SafeZipExtractor.ResolveSafeChildPath(_webRoot, rel);
         if (!File.Exists(full))
         {
@@ -264,7 +398,8 @@ public sealed class LocalWebServer : IDisposable
 
     private static async Task<JsonElement> ReadJsonAsync(HttpListenerRequest req)
     {
-        if (req.ContentLength64 <= 0) return JsonDocument.Parse("{}").RootElement;
+        if (!req.HasEntityBody) return JsonDocument.Parse("{}").RootElement;
+        if (req.ContentLength64 < 0) throw new InvalidDataException("Content-Length is required.");
         using var r = new StreamReader(req.InputStream, Encoding.UTF8);
         var txt = await r.ReadToEndAsync();
         return JsonDocument.Parse(string.IsNullOrWhiteSpace(txt) ? "{}" : txt).RootElement;

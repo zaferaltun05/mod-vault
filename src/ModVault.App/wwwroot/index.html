@@ -3,35 +3,101 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ModVault — Armory Forge</title>
+  <title>ModVault</title>
   <link rel="icon" type="image/svg+xml" href="/logo.svg" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <img src="/logo.svg" alt="ModVault Logo" class="brand-logo" />
+      <img src="/logo.svg" alt="" class="brand-logo" />
       <div>
-        <h1 data-i18n="appTitle">ModVault</h1>
-        <p class="subtitle" data-i18n="appSubtitle">Armory Forge · Deterministic Load Order, Conflict Inspector & Vanilla Rollback</p>
+        <h1>ModVault</h1>
+        <p class="subtitle" data-i18n="appSubtitle"></p>
       </div>
     </div>
     <div class="topbar-actions">
-      <button id="btnSeed" class="btn btn-secondary" data-i18n="btnSeedSample">Create Sample Armory</button>
-      <a id="btnManifest" href="#" class="btn btn-secondary hidden" download data-i18n="btnExportManifest">Export .mvprofile.json</a>
-      <button id="btnDeploy" class="btn btn-primary hidden" data-i18n="btnDeploy">Deploy Profile</button>
-      <button id="btnRollback" class="btn btn-safe hidden" data-i18n="btnRollback">Rollback to Vanilla</button>
+      <label id="gamePicker" class="picker hidden"><span data-i18n="gameLabel"></span> <select id="gameSelect" class="select-input"></select></label>
+      <button id="btnAddGame" class="btn" data-i18n="btnAddGame"></button>
       <div class="pill-group">
-        <button id="btnLang" class="btn-pill">EN</button>
-        <button id="btnTheme" class="btn-pill" data-i18n="themeDark">Dark</button>
+        <button id="btnLang" class="btn-pill"></button>
+        <button id="btnTheme" class="btn-pill"></button>
       </div>
     </div>
   </header>
 
-  <section id="kpiStrip" class="kpi-strip"></section>
-  <div id="toast" class="toast hidden" role="status"></div>
+  <nav id="toolbar" class="toolbar hidden">
+    <button id="btnAddMod" class="btn btn-primary" data-i18n="btnAddMod"></button>
+    <button id="btnDeploy" class="btn btn-primary" data-i18n="btnDeploy"></button>
+    <button id="btnRollback" class="btn btn-safe" data-i18n="btnRollback"></button>
+    <span class="spacer"></span>
+    <button id="btnAutoSort" class="btn" data-i18n="btnAutoSort"></button>
+    <button id="btnAudit" class="btn" data-i18n="btnAudit"></button>
+    <a id="btnMvPackExport" href="#" class="btn" download data-i18n="btnExportMvPack"></a>
+    <button id="btnMvPackImport" class="btn" data-i18n="btnImportMvPack"></button>
+    <input id="mvPackInput" type="file" accept=".mvpack,.zip" class="hidden" />
+    <button id="btnRemoveGame" class="btn btn-danger" data-i18n="btnRemoveGame"></button>
+  </nav>
 
+  <section id="kpiStrip" class="kpi-strip"></section>
+  <section id="auditBanner" class="audit-banner hidden" role="status"></section>
   <main id="studioMain" class="studio-grid"></main>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <dialog id="gameDialog" aria-labelledby="gameHeading">
+    <form method="dialog" id="gameForm">
+      <h3 id="gameHeading" data-i18n="btnAddGame"></h3>
+      <label><span data-i18n="fieldGameName"></span><input id="gameName" required maxlength="120" autocomplete="off" /></label>
+      <label><span data-i18n="fieldGameFolder"></span><input id="gameFolder" required spellcheck="false" autocomplete="off" placeholder="D:\Games\Example\Data" /></label>
+      <p class="muted" data-i18n="hintGameFolder"></p>
+      <p class="form-error" role="alert"></p>
+      <div class="dialog-actions"><button type="button" class="btn" data-close data-i18n="btnCancel"></button><button class="btn btn-primary" data-i18n="btnAdd"></button></div>
+    </form>
+  </dialog>
+
+  <dialog id="modDialog" aria-labelledby="modHeading">
+    <form method="dialog" id="modForm">
+      <h3 id="modHeading"></h3>
+      <div id="modFileFields">
+        <label><span data-i18n="fieldArchive"></span><input id="modFile" type="file" accept=".zip,application/zip" /></label>
+        <div class="field-row">
+          <label><span data-i18n="fieldModName"></span><input id="modName" maxlength="120" autocomplete="off" /></label>
+          <label class="narrow"><span data-i18n="fieldVersion"></span><input id="modVersion" maxlength="40" value="1.0.0" autocomplete="off" /></label>
+        </div>
+        <label class="check"><input id="modStrip" type="checkbox" /> <span data-i18n="fieldStrip"></span></label>
+      </div>
+      <label><span data-i18n="fieldRequires"></span><input id="modRequires" autocomplete="off" placeholder="Core Framework >=1.2.0" /></label>
+      <label><span data-i18n="fieldAfter"></span><input id="modAfter" autocomplete="off" /></label>
+      <label><span data-i18n="fieldConflicts"></span><input id="modConflicts" autocomplete="off" /></label>
+      <p class="muted" data-i18n="hintRules"></p>
+      <p class="form-error" role="alert"></p>
+      <progress id="modProgress" class="hidden" max="100"></progress>
+      <div class="dialog-actions"><button type="button" class="btn" data-close data-i18n="btnCancel"></button><button id="modSubmit" class="btn btn-primary"></button></div>
+    </form>
+  </dialog>
+
+  <dialog id="confirmDialog" aria-labelledby="confirmText">
+    <form method="dialog">
+      <p id="confirmText"></p>
+      <div class="dialog-actions"><button value="no" class="btn" data-i18n="btnCancel"></button><button id="confirmYes" value="yes" class="btn btn-danger"></button></div>
+    </form>
+  </dialog>
+
+  <dialog id="diffModal" class="wide" aria-labelledby="diffModalHeading">
+    <div class="modal-header">
+      <div>
+        <h3 id="diffModalHeading" data-i18n="diffModalTitle"></h3>
+        <div id="diffFilePath" class="mono muted"></div>
+      </div>
+      <button id="btnCloseDiff" class="btn btn-sm" data-i18n="diffClose"></button>
+    </div>
+    <div class="diff-controls">
+      <label><span data-i18n="diffLeft"></span>: <select id="diffLeftSelect" class="select-input"></select></label>
+      <label><span data-i18n="diffRight"></span>: <select id="diffRightSelect" class="select-input"></select></label>
+      <div id="diffStats" class="diff-stats"></div>
+    </div>
+    <div id="diffBody" class="diff-body"></div>
+  </dialog>
 
   <script src="/app.js"></script>
 </body>

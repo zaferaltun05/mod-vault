@@ -1,43 +1,59 @@
-# ModVault — Armory Forge
+# ModVault
 
-> Offline, account-free game mod manager built with **C# / .NET 10** and **SQLite** — Zip Slip-hardened staging, deterministic load order, file conflict inspector, dependency rules, SHA-256 vanilla file backups, and 1-click rollback.
+An offline mod manager for Windows games. It installs mods from ZIP archives, shows which mods change the same file, and puts the original game files back when you ask.
 
-Türkçe dokümantasyon: [README.tr.md](README.tr.md)
+[Türkçe](README.tr.md) · [User guide](docs/USER_GUIDE.md) · [Changelog](CHANGELOG.md)
 
-![ModVault Dark UI (English)](docs/screenshots/modvault-dark-en.png)
+![Two mods that change the same files, in the dark theme](docs/screenshots/modvault-dark-en.png)
 
-## Why ModVault?
-Extracting mod archives directly into a game folder breaks vanilla installations and hides which mod overwrote which file. **ModVault** manages mods 100% locally with **zero external mod-site APIs, zero accounts, and zero anti-cheat or DRM circumvention**:
-- **Hardened Archive Security (`SafeZipExtractor`):** Blocks Zip Slip (`../`), absolute paths, Windows reserved names, entry-count floods, and zip bombs before writing a single byte to staging.
-- **Deterministic Load Order & Conflict Inspector:** Clearly lists every colliding relative file path, competing mods, and the exact winning mod based on load order priority.
-- **Dependency & Incompatibility Rules:** Flags missing `requires` dependencies and active `conflicts_with` incompatibilities before deployment.
-- **Automatic Vanilla Protection & 1-Click Rollback:** Backs up untouched vanilla game files with SHA-256 hashes **before** overwriting them, and restores byte-exact vanilla files on rollback.
-- **Manifest-Only Profile Export (`.mvprofile.json`):** Share load orders and SHA-256 archive hashes without redistributing copyrighted mod binaries.
-- **Bilingual & Dual Theme:** English (default) and Turkish (`EN` / `TR`), Dark and Light themes.
+## What it does
 
-![ModVault Light UI (Turkish)](docs/screenshots/modvault-light-tr.png)
+- **Keeps the original files.** Before a mod replaces a game file, ModVault copies the original and checks the copy with SHA-256. *Restore original game* puts everything back.
+- **All or nothing.** Every change is written down before the first file is touched. If a file is locked, the disk is full or the program is closed halfway, the change is undone, at the latest when ModVault starts again.
+- **Shows conflicts.** When several mods contain the same file, the lower one in the list wins. You can choose another mod for a single file and compare text files line by line.
+- **Knows rules.** A mod can require another mod (`Core Framework >=1.2.0`), load after it, or be marked as not working with it. ModVault can sort the list by these rules and reports what is missing.
+- **Respects your edits.** If you or the game changed a mod file after it was applied, that version is kept in the vault before it is replaced.
+- **Refuses unsafe archives:** paths that leave the folder, Windows device names, duplicate names and archives that unpack to more than 4 GB.
+- **Shares profiles, not mods.** A `.mvpack` file holds the order, rules and choices, but no mod files.
+- English and Turkish, dark and light theme. No account, no telemetry, no internet connection.
 
-## Quick Start
+![Comparing one settings file from two mods](docs/screenshots/modvault-compare-en.png)
+
+## Install
+
+1. Download `ModVault-v1.1.0-win-x64-portable.zip` from the Releases page and unpack it to a folder you can write to.
+2. Start `ModVault.exe`. It opens a page in your browser at `http://127.0.0.1:43250`. The page is only reachable from your computer.
+
+Windows 10 or 11, 64-bit. The .NET runtime is included. The program is not code-signed, so Windows SmartScreen may warn you; compare the ZIP with `SHA256SUMS.txt`:
+
 ```powershell
-dotnet build ModVault.sln -c Release
-dotnet test ModVault.sln -c Release
-dotnet run --project src/ModVault.App/ModVault.App.csproj -- --port 43250 --seed-sample
+Get-FileHash .\ModVault-v1.1.0-win-x64-portable.zip -Algorithm SHA256
 ```
 
-## Packaging & Smoke Test
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1 -Version 1.0.0 -SmokeTest
+## Options
+
+```text
+ModVault.exe [--port N] [--vault FOLDER] [--no-browser] [--seed-sample] [--self-check] [--version]
 ```
 
-## Documentation
-- [Architecture](docs/ARCHITECTURE.md)
-- [User Guide](docs/USER_GUIDE.md)
-- [Known Limitations](docs/KNOWN_LIMITATIONS.md)
-- [Publish Checklist](docs/PUBLISH.md)
-- [Security Policy](SECURITY.md)
-- [Contributing](CONTRIBUTING.md)
-- [Changelog](CHANGELOG.md)
-- [Third-Party Notices](THIRD_PARTY_NOTICES.md)
+Mods and backups are stored in the `vault` folder next to the program. The whole folder can be moved. Do not delete it while mods are applied: it holds your original game files.
 
-## License
-[MIT](LICENSE)
+## Build and test
+
+Requires the .NET 10 SDK. The browser test also needs Node.js 22.15 or newer and Edge or Chrome.
+
+```powershell
+dotnet test -c Release
+node scripts/ui-e2e.mjs
+powershell -ExecutionPolicy Bypass -File scripts/package.ps1 -SmokeTest
+```
+
+## Limits
+
+Only `.zip` archives. No plugin lists such as `plugins.txt`, no script extenders, no downloads from mod sites. Tested with generated game folders, not with a commercial game. See [Known limitations](docs/KNOWN_LIMITATIONS.md).
+
+## How it was made
+
+ModVault was developed with AI coding agents (Claude Code and Antigravity) under human direction. The tests in this repository are the evidence for what it does; [docs/REVIEW.md](docs/REVIEW.md) lists the faults that reviews found.
+
+[MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)

@@ -31,10 +31,13 @@ public static class NativeFileLinker
         var dst = Path.GetFullPath(targetPath);
         Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
 
+        // Windows refuses to replace a read-only file. Players set the flag on purpose, so the new file gets it too;
+        // it is then copied, because a hard link would make the stored mod read-only as well.
+        var readOnly = SetReadOnly(dst, false);
         var tempPath = Path.Combine(Path.GetDirectoryName(dst)!, $"{TempPrefix}{Guid.NewGuid():N}.tmp");
         try
         {
-            if (preferHardlink && OperatingSystem.IsWindows() && IsSameVolume(src, dst))
+            if (preferHardlink && !readOnly && OperatingSystem.IsWindows() && IsSameVolume(src, dst))
             {
                 if (CreateHardLinkW(tempPath, src, nint.Zero))
                 {
@@ -51,11 +54,35 @@ public static class NativeFileLinker
         }
         finally
         {
+            if (readOnly) SetReadOnly(dst, true);
             if (File.Exists(tempPath))
             {
                 try { File.Delete(tempPath); } catch { }
             }
         }
+    }
+
+    /// <summary>Deletes a file even if it is read-only. If that fails, the flag is put back.</summary>
+    public static void DeleteFile(string path)
+    {
+        var readOnly = SetReadOnly(path, false);
+        try { File.Delete(path); }
+        catch when (readOnly)
+        {
+            SetReadOnly(path, true);
+            throw;
+        }
+    }
+
+    /// <summary>Returns true if the flag of an existing file had to be changed.</summary>
+    private static bool SetReadOnly(string path, bool value)
+    {
+        if (!File.Exists(path)) return false;
+        var old = File.GetAttributes(path);
+        var wanted = value ? old | FileAttributes.ReadOnly : old & ~FileAttributes.ReadOnly;
+        if (wanted == old) return false;
+        File.SetAttributes(path, wanted);
+        return true;
     }
 
     private static bool IsSameVolume(string a, string b)

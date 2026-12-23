@@ -197,7 +197,8 @@ public sealed class LocalWebServer : IDisposable
                     return;
                 case "autosort" when method == "POST":
                     var sort = _engine.AutoSortLoadOrder(gameId);
-                    await WriteJsonAsync(res, sort.Succeeded ? 200 : 409, sort);
+                    if (sort.Succeeded) await WriteJsonAsync(res, 200, sort);
+                    else await WriteJsonAsync(res, 409, new { error = $"The rules form a circle: {string.Join(" -> ", sort.CyclePath)}.", code = "cycle", sort.CyclePath });
                     return;
                 case "audit" when method == "POST":
                     await WriteJsonAsync(res, 200, _engine.AuditIntegrity(gameId));
@@ -273,7 +274,7 @@ public sealed class LocalWebServer : IDisposable
         }
         if (parts.Length == 3 && parts[1] == "mods" && method == "DELETE")
         {
-            var ok = _db.DeleteMod(parts[2]);
+            var ok = _engine.DeleteMod(parts[2]);
             await WriteJsonAsync(res, ok ? 200 : 404, new { deleted = ok });
             return;
         }
@@ -322,7 +323,10 @@ public sealed class LocalWebServer : IDisposable
         finally { File.Delete(temp); }
     }
 
-    public static void SeedSampleArmory(ModVaultDatabase db, DeploymentEngine engine, string vaultRoot)
+    public static void SeedSampleArmory(ModVaultDatabase db, DeploymentEngine engine, string vaultRoot) =>
+        engine.Exclusively(() => CreateSample(db, engine, vaultRoot));
+
+    private static void CreateSample(ModVaultDatabase db, DeploymentEngine engine, string vaultRoot)
     {
         if (db.ListGames().Count > 0) return;
         var sampleGameDir = Path.Combine(vaultRoot, "sample-game", "Data");

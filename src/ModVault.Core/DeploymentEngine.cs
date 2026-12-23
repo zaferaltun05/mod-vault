@@ -48,10 +48,13 @@ public sealed class DeploymentEngine
             throw VaultError.Argument("folderSystem", "A drive root or the Windows folder cannot be used as a game folder.", full);
         if (IsSameOrInside(_vaultRoot, full) || IsSameOrInside(full, _vaultRoot))
             throw VaultError.Argument("folderVault", "The game folder and the ModVault folder must be separate.", full);
-        foreach (var other in _db.ListGames())
-            if (IsSameOrInside(full, other.GameDataDir) || IsSameOrInside(other.GameDataDir, full))
-                throw VaultError.Argument("folderUsed", $"This folder overlaps the folder of '{other.Name}'.", other.Name);
-        return _db.AddGame(name, full, profileName);
+        lock (_gate)
+        {
+            foreach (var other in _db.ListGames())
+                if (IsSameOrInside(full, other.GameDataDir) || IsSameOrInside(other.GameDataDir, full))
+                    throw VaultError.Argument("folderUsed", $"This folder overlaps the folder of '{other.Name}'.", other.Name);
+            return _db.AddGame(name, full, profileName);
+        }
     }
 
     private static bool IsSameOrInside(string path, string parent)
@@ -73,6 +76,18 @@ public sealed class DeploymentEngine
             foreach (var mod in _db.ListMods(gameId)) _db.DeleteMod(mod.Id);
             _db.DeleteGame(gameId);
         }
+    }
+
+    /// <summary>Runs several calls as one operation that no other change can come between.</summary>
+    public void Exclusively(Action action)
+    {
+        lock (_gate) action();
+    }
+
+    /// <summary>Waits for a running change, because that change may still read the stored files.</summary>
+    public bool DeleteMod(string modId)
+    {
+        lock (_gate) return _db.DeleteMod(modId);
     }
 
     public ModEntry ImportModZip(
@@ -98,16 +113,19 @@ public sealed class DeploymentEngine
 
     public TopologicalSortResult AutoSortLoadOrder(string gameId)
     {
-        _ = Game(gameId);
-        var all = _db.ListMods(gameId);
-        var resolved = DependencyResolver.Resolve(all);
-        if (resolved.Succeeded)
+        lock (_gate)
         {
-            // Disabled mods keep their places; the active ones share the remaining places in the new order.
-            var next = new Queue<string>(resolved.OrderedModIds);
-            _db.ApplyLoadOrderSequence(all.Select(m => m.Enabled ? next.Dequeue() : m.Id).ToList());
+            _ = Game(gameId);
+            var all = _db.ListMods(gameId);
+            var resolved = DependencyResolver.Resolve(all);
+            if (resolved.Succeeded)
+            {
+                // Disabled mods keep their places; the active ones share the remaining places in the new order.
+                var next = new Queue<string>(resolved.OrderedModIds);
+                _db.ApplyLoadOrderSequence(all.Select(m => m.Enabled ? next.Dequeue() : m.Id).ToList());
+            }
+            return resolved;
         }
-        return resolved;
     }
 
     /// <summary>Lists, for every file, the active mods that contain it, lowest priority first.</summary>
@@ -337,7 +355,7 @@ public sealed class DeploymentEngine
             {
                 BeforeStep?.Invoke(step.RelativePath);
                 var live = Live(game, step.RelativePath);
-                if (source is null) File.Delete(live);
+                if (source is null) NativeFileLinker.DeleteFile(live);
                 else if (NativeFileLinker.DeployFileAtomic(source, live, preferHardlink && NativeFileLinker.IsSafeToLink(step.RelativePath, size)) == "Hardlink") links++;
                 else copies++;
             }
@@ -405,7 +423,7 @@ public sealed class DeploymentEngine
                     if (!File.Exists(live)) continue;
                     if (!SameHash(live, step.NewSha256))
                         CopyVerified(live, SafeZipExtractor.ResolveSafeChildPath(Path.Combine(_vaultRoot, "displaced", game.Id, txId + "-recovered"), step.RelativePath));
-                    File.Delete(live);
+                    NativeFileLinker.DeleteFile(live);
                 }
                 else if (!File.Exists(live) || !SameHash(live, SafeZipExtractor.ComputeFileSha256(step.UndoPath)))
                 {

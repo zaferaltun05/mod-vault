@@ -88,7 +88,8 @@ public static partial class DependencyResolver
         return true;
     }
 
-    public static IReadOnlyList<DependencySpec> ParseSpecs(string? raw)
+    /// <param name="names">Existing mod names. "SkyUI 5" is a name if there is such a mod, otherwise SkyUI in version 5.</param>
+    public static IReadOnlyList<DependencySpec> ParseSpecs(string? raw, IReadOnlySet<string>? names = null)
     {
         var list = new List<DependencySpec>();
         if (string.IsNullOrWhiteSpace(raw) || raw.Length > MaxRuleLength) return list;
@@ -96,11 +97,16 @@ public static partial class DependencyResolver
         {
             var trimmed = item.Trim();
             if (string.IsNullOrEmpty(trimmed)) continue;
+            if (names?.Contains(trimmed) == true)
+            {
+                list.Add(new DependencySpec(trimmed, null));
+                continue;
+            }
             var m = SpecRegex().Match(trimmed);
             if (m.Success)
             {
                 var name = m.Groups[1].Value.Trim();
-                var range = m.Groups[2].Success ? m.Groups[2].Value.Trim() : null;
+                var range = (m.Groups[2].Success ? m.Groups[2] : m.Groups[3]).Value.Trim();
                 if (!string.IsNullOrEmpty(name))
                     list.Add(new DependencySpec(name, string.IsNullOrEmpty(range) ? null : range));
             }
@@ -120,6 +126,8 @@ public static partial class DependencyResolver
         foreach (var m in activeMods)
             byName[m.Name] = m;
 
+        var names = mods.Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         // Adjacency list: prerequisiteId -> dependentIds (prerequisite must load BEFORE dependent)
         var adj = activeMods.ToDictionary(m => m.Id, _ => new List<string>(), StringComparer.Ordinal);
         var inDegree = activeMods.ToDictionary(m => m.Id, _ => 0, StringComparer.Ordinal);
@@ -128,7 +136,7 @@ public static partial class DependencyResolver
         foreach (var mod in activeMods)
         {
             // 1. Required dependencies (with optional SemVer range)
-            foreach (var spec in ParseSpecs(mod.RequiresMod))
+            foreach (var spec in ParseSpecs(mod.RequiresMod, names))
             {
                 if (!byName.TryGetValue(spec.TargetName, out var dep))
                 {
@@ -275,6 +283,7 @@ public static partial class DependencyResolver
         return text.Length <= MaxRuleLength ? text : throw VaultError.Argument("ruleTooLong", $"A rule cannot be longer than {MaxRuleLength} characters.");
     }
 
-    [GeneratedRegex(@"^([^@<>^~=]+?)(?:\s*(?:@\s*)?([<>^~=].*|\d+(?:\.\d+){0,2}))?$", RegexOptions.NonBacktracking)]
+    // A version without an operator needs a space or @ before it, so that DX11 stays a name.
+    [GeneratedRegex(@"^([^@<>^~=]+?)(?:\s*(?:@\s*)?([<>^~=].*)|(?:\s*@\s*|\s+)(\d+(?:\.\d+){0,2}))?$", RegexOptions.NonBacktracking)]
     private static partial Regex SpecRegex();
 }

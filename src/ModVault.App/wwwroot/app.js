@@ -43,7 +43,7 @@
     let res;
     try { res = await fetch(url, { ...options, headers: { ...options.headers, 'X-ModVault-Key': key } }); }
     catch { throw new Error(t('err_offline')); }
-    if (!res.ok) throw problem(await res.json(), res.status);
+    if (!res.ok) throw problem(await res.json().catch(() => ({})), res.status);
     return res;
   }
 
@@ -121,11 +121,11 @@
           <div class="muted small">${esc(t('filesLabel', m.fileCount))}${rules}</div>
         </div>
         <div class="mod-actions">
-          <button class="btn btn-sm" data-move="-1" data-id="${m.id}" ${i === 0 ? 'disabled' : ''} aria-label="${esc(t('moveUp', m.name))}">▲</button>
-          <button class="btn btn-sm" data-move="1" data-id="${m.id}" ${i === count - 1 ? 'disabled' : ''} aria-label="${esc(t('moveDown', m.name))}">▼</button>
-          <button class="btn btn-sm" data-rules="${m.id}" aria-label="${esc(t('editRules', m.name))}">${esc(t('btnRules'))}</button>
-          <button class="btn btn-sm" data-delete="${m.id}" aria-label="${esc(t('deleteMod', m.name))}">${esc(t('btnDelete'))}</button>
-          <button class="btn btn-sm switch ${m.enabled ? 'btn-primary' : ''}" role="switch" aria-checked="${m.enabled}" aria-label="${esc(m.name)}" data-toggle="${m.id}">${esc(t(m.enabled ? 'on' : 'off'))}</button>
+          <button class="btn btn-sm" data-move="-1" data-id="${esc(m.id)}" ${i === 0 ? 'disabled' : ''} aria-label="${esc(t('moveUp', m.name))}">▲</button>
+          <button class="btn btn-sm" data-move="1" data-id="${esc(m.id)}" ${i === count - 1 ? 'disabled' : ''} aria-label="${esc(t('moveDown', m.name))}">▼</button>
+          <button class="btn btn-sm" data-rules="${esc(m.id)}" aria-label="${esc(t('editRules', m.name))}">${esc(t('btnRules'))}</button>
+          <button class="btn btn-sm" data-delete="${esc(m.id)}" aria-label="${esc(t('deleteMod', m.name))}">${esc(t('btnDelete'))}</button>
+          <button class="btn btn-sm switch ${m.enabled ? 'btn-primary' : ''}" role="switch" aria-checked="${m.enabled}" aria-label="${esc(m.name)}" data-toggle="${esc(m.id)}">${esc(t(m.enabled ? 'on' : 'off'))}</button>
         </div>
       </li>`;
   }
@@ -342,7 +342,7 @@
   $('btnAddMod').addEventListener('click', () => openModDialog());
   $('gameSelect').addEventListener('change', (ev) => { selectGame(ev.target.value); render(); });
   $('btnAutoSort').addEventListener('click', () => run(async () => {
-    try { await post('autosort'); } catch { throw new Error(t('err_cycle')); }
+    await post('autosort');
     await refresh(); toast(t('toastAutoSorted'));
   }));
   $('btnAudit').addEventListener('click', () => run(async () => { lastAudit = await post('audit'); renderAuditBanner(); }));

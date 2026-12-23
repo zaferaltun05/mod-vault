@@ -131,13 +131,14 @@ public sealed class ModVaultDatabase : IDisposable
     private string FromStored(string stored)
     {
         if (!Path.IsPathRooted(stored)) return Path.GetFullPath(Path.Combine(VaultRoot, stored));
-        if (Directory.Exists(stored) || File.Exists(stored)) return stored;
-        // 1.0 stored full paths. If the folder was moved since, the same file is under the new vault folder.
+        // 1.0 stored full paths. If the folder was moved or copied since, the same file is under the new vault folder.
+        string? here = null;
         var unified = stored.Replace('\\', '/');
         foreach (var part in new[] { "/staging/", "/vanilla_backups/" })
             if (unified.LastIndexOf(part, StringComparison.OrdinalIgnoreCase) is >= 0 and var at)
-                return Path.GetFullPath(Path.Combine(VaultRoot, unified[(at + 1)..]));
-        return stored;
+                here ??= Path.GetFullPath(Path.Combine(VaultRoot, unified[(at + 1)..]));
+        if (here is null || Directory.Exists(here) || File.Exists(here)) return here ?? stored;
+        return Directory.Exists(stored) || File.Exists(stored) ? stored : here;
     }
 
     public GameEntry AddGame(string name, string gameDataDir, string profileName = "Default")

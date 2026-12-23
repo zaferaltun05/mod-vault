@@ -25,7 +25,7 @@ Open *Rules* on a mod. Separate several mods with a semicolon.
 | Load after | `HD Textures Pack` |
 | Does not work with | `Old HUD` |
 
-Version ranges: `>=1.2.0`, `<2.0.0`, `^1.2.0` (below 2.0.0), `~1.2.0` (below 1.3.0), `1.2.0`, and combinations such as `>=1.0.0 <2.0.0`. Broken rules are shown but do not stop you, except for rules that form a circle.
+A mod name may end in a number: if a mod is called `SkyUI 5`, the rule `SkyUI 5` means that mod. Version ranges: `>=1.2.0`, `<2.0.0`, `^1.2.0` (below 2.0.0), `~1.2.0` (below 1.3.0), `1.2.0`, and combinations such as `>=1.0.0 <2.0.0`. Broken rules are shown but do not stop you, except for rules that form a circle.
 
 ## When something goes wrong
 

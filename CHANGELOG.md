@@ -20,6 +20,7 @@
 - Deleting a mod left its files in the vault.
 - Read-only game files could not be replaced or restored. They can now, and stay read-only.
 - A mod could be deleted while it was being applied, and the same folder or the sample could be added twice at the same moment.
+- Values of a wrong kind in a request gave an internal error, and `HEAD` requests were never answered.
 - A requirement such as `SkyUI 5` or `DX11` was read as a name and a version, even if a mod had exactly that name.
 
 ## [1.0.0] - 2026-12-23

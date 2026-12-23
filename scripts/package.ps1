@@ -18,7 +18,7 @@ try {
     # With the runtime inside, nothing has to be installed.
     dotnet publish (Join-Path $root 'src\ModVault.App\ModVault.App.csproj') -c Release -r win-x64 --self-contained true -p:DebugType=none -o (Join-Path $stage $name) -v quiet --nologo
     if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed.' }
-    foreach ($file in 'README.md', 'README.tr.md', 'LICENSE', 'CHANGELOG.md', 'SECURITY.md', 'THIRD_PARTY_NOTICES.md') { Copy-Item (Join-Path $root $file) (Join-Path $stage $name) }
+    foreach ($file in 'README.md', 'README.tr.md', 'LICENSE', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'THIRD_PARTY_NOTICES.md') { Copy-Item (Join-Path $root $file) (Join-Path $stage $name) }
     Copy-Item (Join-Path $root 'docs') (Join-Path $stage "$name\docs") -Recurse
 
     # Fixed order and time, so that the same files always give the same ZIP.

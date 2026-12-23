@@ -77,12 +77,26 @@ public sealed class LocalWebServer : IDisposable
         {
             if (!IsAllowedHost(req.UserHostName))
             {
+                if (req.HttpMethod == "HEAD") { res.StatusCode = 403; res.Close(); return; }
                 await WriteJsonAsync(res, 403, new { error = "Forbidden host header." });
                 return;
             }
 
             var path = req.Url?.AbsolutePath ?? "/";
             var method = req.HttpMethod.ToUpperInvariant();
+
+            // The answer to HEAD has no body; writing one would fail and leave the browser waiting.
+            if (method == "HEAD")
+            {
+                if (path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)) res.StatusCode = 405;
+                else
+                {
+                    try { if (!File.Exists(StaticPath(path))) res.StatusCode = 404; }
+                    catch (InvalidDataException) { res.StatusCode = 400; }
+                }
+                res.Close();
+                return;
+            }
 
             if (path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
             {
@@ -134,7 +148,7 @@ public sealed class LocalWebServer : IDisposable
     private static async Task TryWriteErrorAsync(HttpListenerResponse res, int status, Exception ex)
     {
         try { await WriteJsonAsync(res, status, new { error = ex.Message, code = ex.Data["code"] as string ?? "", detail = ex.Data["detail"] as string ?? "" }); }
-        catch (Exception e) when (e is HttpListenerException or InvalidOperationException) { } // the browser is gone or the answer has begun
+        catch (Exception e) when (e is HttpListenerException or InvalidOperationException) { res.Abort(); } // the browser is gone or the answer has begun
     }
 
     private async Task HandleApiAsync(HttpListenerRequest req, HttpListenerResponse res, string method, string path)
@@ -267,7 +281,8 @@ public sealed class LocalWebServer : IDisposable
         if (parts.Length == 4 && parts[1] == "mods" && parts[3] == "order" && method == "POST")
         {
             var b = await ReadJsonAsync(req);
-            var order = b.TryGetProperty("loadOrder", out var v) && v.TryGetInt32(out var n) ? n : 1;
+            if (!b.TryGetProperty("loadOrder", out var v) || v.ValueKind != JsonValueKind.Number || !v.TryGetInt32(out var order))
+                throw new InvalidDataException("loadOrder must be a whole number.");
             var ok = _db.SetLoadOrder(parts[2], order);
             await WriteJsonAsync(res, ok ? 200 : 404, new { updated = ok });
             return;
@@ -376,11 +391,15 @@ public sealed class LocalWebServer : IDisposable
         engine.Deploy(game.Id);
     }
 
-    private async Task ServeStaticAsync(HttpListenerResponse res, string urlPath)
+    private string StaticPath(string urlPath)
     {
         var decoded = Uri.UnescapeDataString(urlPath);
-        var rel = decoded == "/" ? "index.html" : decoded.TrimStart('/');
-        var full = SafeZipExtractor.ResolveSafeChildPath(_webRoot, rel);
+        return SafeZipExtractor.ResolveSafeChildPath(_webRoot, decoded == "/" ? "index.html" : decoded.TrimStart('/'));
+    }
+
+    private async Task ServeStaticAsync(HttpListenerResponse res, string urlPath)
+    {
+        var full = StaticPath(urlPath);
         if (!File.Exists(full))
         {
             await WriteJsonAsync(res, 404, new { error = "Not found." });
@@ -406,12 +425,8 @@ public sealed class LocalWebServer : IDisposable
     private bool IsKey(string? value) => value is not null &&
         System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(value), Encoding.UTF8.GetBytes(_key));
 
-    private static bool IsAllowedHost(string? host)
-    {
-        if (string.IsNullOrWhiteSpace(host)) return false;
-        var h = host.Split(':')[0].ToLowerInvariant();
-        return h is "127.0.0.1" or "localhost";
-    }
+    private bool IsAllowedHost(string? host) =>
+        string.Equals(host, $"127.0.0.1:{Port}", StringComparison.Ordinal) || string.Equals(host, $"localhost:{Port}", StringComparison.OrdinalIgnoreCase);
 
     private bool IsAllowedOrigin(string origin) =>
         string.Equals(origin, $"http://127.0.0.1:{Port}", StringComparison.OrdinalIgnoreCase)
@@ -423,13 +438,16 @@ public sealed class LocalWebServer : IDisposable
         if (req.ContentLength64 < 0) throw new InvalidDataException("Content-Length is required.");
         using var r = new StreamReader(req.InputStream, Encoding.UTF8);
         var txt = await r.ReadToEndAsync();
-        return JsonDocument.Parse(string.IsNullOrWhiteSpace(txt) ? "{}" : txt).RootElement;
+        var root = JsonDocument.Parse(string.IsNullOrWhiteSpace(txt) ? "{}" : txt).RootElement;
+        return root.ValueKind == JsonValueKind.Object ? root : throw new InvalidDataException("The body must be a JSON object.");
     }
 
-    private static string GetStr(JsonElement el, string prop, string fallback = "") =>
-        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String
-            ? v.GetString() ?? fallback
-            : fallback;
+    private static string GetStr(JsonElement el, string prop, string fallback = "")
+    {
+        if (!el.TryGetProperty(prop, out var v) || v.ValueKind != JsonValueKind.String) return fallback;
+        try { return v.GetString() ?? fallback; }
+        catch (InvalidOperationException) { throw new InvalidDataException($"{prop} is not a valid text."); } // half of a surrogate pair
+    }
 
     private static async Task WriteJsonAsync(HttpListenerResponse res, int status, object payload)
     {

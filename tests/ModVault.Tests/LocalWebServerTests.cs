@@ -67,6 +67,40 @@ public sealed class LocalWebServerTests : IDisposable
     }
 
     [Fact]
+    public async Task ValuesOfTheWrongKind_AreABadRequest()
+    {
+        var (db, _, srv) = StartServer();
+        using var _1 = db;
+        using var _2 = srv;
+        using var http = SignedIn(srv);
+        await http.PostAsync($"{srv.BaseUrl}/api/seed-sample", new StringContent("{}", Encoding.UTF8, "application/json"));
+        var mod = db.ListMods(db.ListGames()[0].Id)[0];
+
+        foreach (var body in new[] { "[]", "null", "1", "{}", "{\"loadOrder\":null}", "{\"loadOrder\":\"2\"}", "{\"loadOrder\":1.5}", "{\"loadOrder\":[]}" })
+        {
+            var res = await http.PostAsync($"{srv.BaseUrl}/api/mods/{mod.Id}/order", new StringContent(body, Encoding.UTF8, "application/json"));
+            Assert.True(res.StatusCode == HttpStatusCode.BadRequest, $"{body}: {res.StatusCode}");
+        }
+        // Half of a character that needs two: valid JSON, but not a text.
+        var half = await http.PostAsync($"{srv.BaseUrl}/api/games", new StringContent("{\"name\":\"\\ud800\"}", Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, half.StatusCode);
+        Assert.Equal(mod.LoadOrder, db.GetMod(mod.Id)!.LoadOrder);
+    }
+
+    [Theory]
+    [InlineData("/", 200), InlineData("/app.js", 200), InlineData("/nothing.js", 404), InlineData("//", 400), InlineData("/api/state", 405)]
+    public async Task HeadRequests_GetAnAnswerWithoutABody(string path, int status)
+    {
+        var (db, _, srv) = StartServer();
+        using var _1 = db;
+        using var _2 = srv;
+        using var http = SignedIn(srv);
+        http.Timeout = TimeSpan.FromSeconds(5);
+        var res = await http.SendAsync(new HttpRequestMessage(HttpMethod.Head, srv.BaseUrl + path));
+        Assert.Equal(status, (int)res.StatusCode);
+    }
+
+    [Fact]
     public async Task CrossOriginPost_IsBlockedWith403()
     {
         var (db, _, srv) = StartServer();
